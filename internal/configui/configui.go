@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
@@ -116,6 +117,7 @@ func (s *Server) configAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	applyXPlaneInstallPath(root, payload.Config)
 	if err := mergeNode(root, payload.Config); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -415,4 +417,92 @@ func (s *Server) applicationAPI(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) SetLifecycle(lifecycle Lifecycle) {
 	s.lifecycle = lifecycle
+}
+
+var xplaneRelativePaths = map[string]string{
+	"airports_cifp_dir":  "Resources/default data/CIFP",
+	"airports_data_file": "Global Scenery/Global Airports/Earth nav data/apt.dat",
+	"atc_data_file":      "Resources/default scenery/1200 atc data/Earth nav data/atc.dat",
+	"atc_fixes_file":     "Resources/default data/earth_fix.dat",
+	"atc_holds_file":     "Resources/default data/earth_hold.dat",
+	"atc_nav_data_file":  "Resources/default data/earth_nav.dat",
+	"atc_regions_file":   "Resources/default scenery/1200 atc data/Earth nav data/atc_regions.dat",
+}
+
+func joinXPlanePath(base, relative string) string {
+	if base == "" {
+		return ""
+	}
+	separator := "/"
+	if strings.Contains(base, `\`) {
+		separator = `\`
+	}
+	base = strings.TrimRight(base, `/\\`)
+	return base + separator + strings.ReplaceAll(relative, "/", separator)
+}
+
+func derivedXPlanePaths(base string) map[string]string {
+	derived := make(map[string]string, len(xplaneRelativePaths))
+	for field, relative := range xplaneRelativePaths {
+		derived[field] = joinXPlanePath(base, relative)
+	}
+	return derived
+}
+
+func nestedMapping(root *yaml.Node, section, field string) (*yaml.Node, *yaml.Node) {
+	sectionIndex := mappingIndex(root, section)
+	if sectionIndex < 0 {
+		return nil, nil
+	}
+	sectionNode := root.Content[sectionIndex+1]
+	fieldIndex := mappingIndex(sectionNode, field)
+	if fieldIndex < 0 {
+		return sectionNode, nil
+	}
+	return sectionNode, sectionNode.Content[fieldIndex+1]
+}
+
+func nodeString(node *yaml.Node) string {
+	if node != nil && node.Kind == yaml.ScalarNode {
+		return node.Value
+	}
+	return ""
+}
+
+func nestedString(config map[string]any, section, field string) string {
+	sectionValue, ok := config[section].(map[string]any)
+	if !ok {
+		return ""
+	}
+	value, _ := sectionValue[field].(string)
+	return value
+}
+
+func applyXPlaneInstallPath(root *yaml.Node, submitted map[string]any) {
+	_, oldInstallNode := nestedMapping(root, "d9", "xplane_install_path")
+	if oldInstallNode == nil {
+		_, oldInstallNode = nestedMapping(root, "xplane_api", "xplane_install_path")
+	}
+	oldInstall := nodeString(oldInstallNode)
+	newInstall := nestedString(submitted, "d9", "xplane_install_path")
+	if newInstall == "" {
+		newInstall = nestedString(submitted, "xplane_api", "xplane_install_path")
+	}
+
+	oldDerived := derivedXPlanePaths(oldInstall)
+	newDerived := derivedXPlanePaths(newInstall)
+	atcSubmitted, ok := submitted["atc"].(map[string]any)
+	if !ok {
+		atcSubmitted = map[string]any{}
+		submitted["atc"] = atcSubmitted
+	}
+
+	for field, oldDefault := range oldDerived {
+		_, oldNode := nestedMapping(root, "atc", field)
+		oldValue := nodeString(oldNode)
+		newValue, exists := atcSubmitted[field].(string)
+		if oldValue == oldDefault && (!exists || newValue == oldValue) {
+			atcSubmitted[field] = newDerived[field]
+		}
+	}
 }

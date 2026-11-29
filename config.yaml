@@ -5,6 +5,7 @@ d9:
     traffic_engine: vat
     auto_start_traffic_engine: true
     auto_open_ui_in_browser: true
+    xplane_install_path: /home/dmorris/decimal-niner/X-Plane
 # X-Plane Connection Settings
 xplane_api:
     web_api_http_url: http://127.0.0.1:8086/api/v2

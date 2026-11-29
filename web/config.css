@@ -137,6 +137,9 @@ dialog footer {
   padding: 10px 14px;
   border-top: 1px solid var(--border);
 }
+.speaker-ids { margin-top: 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); }
+.speaker-ids summary { padding: 9px 10px; cursor: pointer; color: var(--accent); font-weight: 700; }
+.speaker-ids .array { padding: 10px; }
 @media (max-width: 650px) {
   .field { grid-template-columns: 1fr; gap: 5px; }
   header { align-items: flex-start; }
