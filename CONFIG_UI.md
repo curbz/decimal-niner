@@ -82,3 +82,15 @@ d9:
 - `d9.auto_open_ui_in_browser: false` prevents automatic browser launch.
 - `-no-open-browser` overrides browser opening from the command line.
 - `-ui` remains accepted as a backward-compatible dashboard flag.
+
+## First-run application data
+
+When no explicit `-config` or `D9_CONFIG_PATH` is used, the application creates editable user files outside the executable:
+
+- Linux configuration: `~/.config/decimal-niner/config.yaml`
+- Linux resources: `~/.local/share/decimal-niner/resources`
+- macOS configuration and resources: `~/Library/Application Support/decimal-niner/`
+- Windows configuration: `%APPDATA%\decimal-niner\config.yaml`
+- Windows resources: `%LOCALAPPDATA%\decimal-niner\resources`
+
+On first launch, decimal-niner copies packaged defaults from `default-config/config.yaml` and `default-config/resources/`, or from source-development `config.yaml` and `resources/`. Existing user files are never overwritten. `D9_RESOURCES_PATH` overrides the resources location, and `-config` or `D9_CONFIG_PATH` overrides the configuration location.

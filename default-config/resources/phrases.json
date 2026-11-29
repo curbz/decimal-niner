@@ -1,0 +1,114 @@
+{
+  "pre_flight_parked": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Clearance, {$CALLSIGN}, at {@PARKING}, requesting IFR to {@DESTINATION}.", "atc": "{$CALLSIGN}, [{$FACILITY} Clearance,] cleared [to] {@DESTINATION} via the {@SID(false)}, squawk {$SQUAWK}. {@HANDOFF}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Delivery, {$CALLSIGN}, IFR to {@DESTINATION}, ready to copy.", "atc": "{$CALLSIGN}, [{$FACILITY} Delivery,] cleared [to] {@DESTINATION} {@SID(false)} [as filed], squawk {$SQUAWK}. {@HANDOFF}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Clearance, {$CALLSIGN}, requesting IFR clearance to {@DESTINATION} as filed.", "atc": "{$CALLSIGN}, [{$FACILITY} Clearance,] cleared [for IFR to] {@DESTINATION},  {@HANDOFF}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Delivery, {$CALLSIGN}, at {@PARKING}, requesting IFR to {@DESTINATION}.", "atc": "{$CALLSIGN}, cleared [to] {@DESTINATION}, {@HANDOFF}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Clearance, {$CALLSIGN}, IFR {@DESTINATION}, ready for clearance.", "atc": "{$CALLSIGN}, IFR [clearance] to {@DESTINATION}. {@HANDOFF}" }
+  ],
+  "startup": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, at {@PARKING}, requesting engine start.", "atc": "{$CALLSIGN}, start approved, {@BARO}, report ready for taxi." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, requesting pushback and start.", "atc": "{$CALLSIGN}, push and start approved, report ready for taxi." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, at {@PARKING}, ready for startup.", "atc": "{$CALLSIGN}, engine start [is] at [y]our discretion, {@BARO}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, requesting engine start.", "atc": "{$CALLSIGN}, startup approved" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, startup complete, requesting taxi.", "atc": "{$CALLSIGN}, [Roger,] report ready for taxi." }
+  ],
+  "taxi_out": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, at {@PARKING}, ready for taxi.", "atc": "{$CALLSIGN}, taxi to runway {@RUNWAY} via {@TAXIPATH} [and] hold short." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, ready to taxi for departure to {@DESTINATION}.", "atc": "{$CALLSIGN} taxi to runway {@RUNWAY} via {@TAXIPATH}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, at {@PARKING}, requesting taxi.", "atc": "{$CALLSIGN}, taxi [to runway] {@RUNWAY} [and] hold short {@RUNWAY_HOLD}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, requesting taxi.", "atc": "{$CALLSIGN}, [taxi request approved,] depart[ing] runway {@RUNWAY}, taxi via {@TAXIPATH}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, requesting taxi to runway {@RUNWAY} for IFR to {@DESTINATION}.", "atc": "{$CALLSIGN}, taxi via {@TAXIPATH}, {@RUNWAY_HOLD} runway {@RUNWAY}." }
+
+  ],
+  "takeoff": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, holding short runway {@RUNWAY}, ready for departure.", "atc": "{$CALLSIGN}, enter runway {@RUNWAY}, cleared for takeoff [, wind {@WIND}]." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, ready for takeoff for {@DESTINATION}.", "atc": "{$CALLSIGN}, cleared for take off runway {@RUNWAY}, {@SHEAR}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, ready for departure.", "atc": "{$CALLSIGN}, [line up runway {@RUNWAY}, wind {@WIND},] cleared for take off." },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, cleared for take off runway {@RUNWAY}. [wind {@WIND}]" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, ready for departure from runway {@RUNWAY}.", "atc": "{$CALLSIGN}, fly the {@SID(false)}, runway {@RUNWAY} cleared for takeoff, wind {@WIND}" }
+  ],
+  "climb_out": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Departure, {$CALLSIGN}, passing {@ALTITUDE}.", "atc": "{$CALLSIGN}, {$FACILITY} Departure,[ radar contact,] {@ALT_CLEARANCE}." },
+    { "initiator": "atc", "pilot": "{@ATC_HEADING}, {@ALT_CLEARANCE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ALT_CLEARANCE}, {@ATC_HEADING}" },
+    { "initiator": "atc", "pilot": "{@ALT_CLEARANCE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@SID(true)}." }
+  ],
+  "departure": [
+      { "initiator": "atc", "atc": "{$CALLSIGN}, {@SID(true)}" }
+  ],
+  "cruise": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger, {@BARO}.{NOREADBACK}" },
+    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}. {@TURBULENCE}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, request to {@ALT_CLEARANCE}.", "atc": "{$CALLSIGN}, {@ALT_CLEARANCE}." },
+    { "initiator": "atc", "pilot": "maintaining altitude {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, maintain current altitude. {@TURBULENCE}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, affirm, radar contact. {@TURBULENCE}" }
+  ],
+  "cruise_tod": [
+    { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
+  ],
+  "arrival": [
+      { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}" }
+  ],
+  "holding": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, hold [at] {@HOLD_FIX}, standard turns, {@ALT_CLEARANCE}." },
+    { "initiator": "atc", "pilot": "cleared to {@HOLD_FIX} for hold, {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, cleared direct to {@HOLD_FIX}. hold and expect further clearance, {@ALT_CLEARANCE}." }
+  ],
+  "holding_level_change": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@ALT_CLEARANCE}, remain in hold"},
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@ALT_CLEARANCE}, continue holding"}
+  ],
+  "approach": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Approach, {$CALLSIGN}, requesting vectors for the approach to runway {@RUNWAY}.", "atc": "{$CALLSIGN}, {$FACILITY} Approach, turn heading {$ATC_HEADING} for {@APPROACH_TYPE}, {@ALT_CLEARANCE}." },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, cleared [for the] {@APPROACH_TYPE}, runway {@RUNWAY}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Approach, {$CALLSIGN}, descending through {@ALTITUDE}.", "atc": "{$CALLSIGN}, Roger, expect vectors for the {@APPROACH_TYPE} runway {@RUNWAY}, {@BARO}." },
+    { "initiator": "atc", "pilot": "{$ATC_HEADING}, descending to {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, turn heading {$ATC_HEADING}, descend {@ALTITUDE}, cleared for the {@APPROACH_TYPE}." }
+  ],
+  "intercept_final": [
+    { "initiator": "atc", "pilot": "{@ATC_HEADING} for {@APPROACH_TYPE} {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ATC_HEADING} for {@APPROACH_TYPE}" }
+  ],
+  "final": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, established on final, runway {@RUNWAY}.", "atc": "{$CALLSIGN}, runway {@RUNWAY}, cleared to land[, wind {@WIND}]." },
+    { "initiator": "atc", "pilot": "Stabilised on final, {$CALLSIGN}.", "atc": "{$CALLSIGN}, continue short final runway {@RUNWAY}. {@SHEAR}." },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, cleared runway {@RUNWAY}. {@SHEAR}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, established on short final runway {@RUNWAY}.", "atc": "{$CALLSIGN}, runway {@RUNWAY} cleared to land. {@SHEAR}." },
+    { "initiator": "atc", "pilot": "Gear down, runway {@RUNWAY} cleared to land, {$CALLSIGN}.", "atc": "{$CALLSIGN}, runway {@RUNWAY} cleared to land[, wind {@WIND}]." } 
+  ],
+  "go_around": [
+    { "initiator": "pilot", "pilot": "Going around, {$CALLSIGN}", "atc": "{$CALLSIGN}, climb and maintain {@MA_ALTITUDE}, proceed to {@MA_FIX}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, on the go, missed approach runway {@RUNWAY}.", "atc": "{$CALLSIGN}, Roger, fly {@MA_HEADING}, climb and maintain {@MA_ALTITUDE}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, executing missed approach, climbing.", "atc": "{$CALLSIGN}, continue climb and maintain {@MA_ALTITUDE}, turn {@MA_HEADING} and hold at {@MA_FIX}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, missed approach runway {@RUNWAY}, requesting vectors.", "atc": "{$CALLSIGN}, climb {@MA_ALTITUDE} fly {@MA_HEADING} to {@MA_FIX}" },
+    { "initiator": "pilot", "pilot": "Going around, {$CALLSIGN}", "atc": "{$CALLSIGN}, Roger, fly {@MA_HEADING}, climb and maintain {@MA_ALTITUDE}." }
+  ],
+  "braking": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, clear runway {@RUNWAY} [when able], {@HANDOFF}" },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, exit runway when able, {@HANDOFF}" },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, clear [of the active], {@HANDOFF}" },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}." },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@RUNWAY_EXIT}, {@HANDOFF}." }
+  ],
+  "taxi_in": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, clear of the active", "atc": "{$CALLSIGN}, Ground, proceed via {@TAXIPATH} to {@PARKING}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, clear of runway {@RUNWAY}", "atc": "{$CALLSIGN}, taxi to {@PARKING}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, requesting taxi to parking.", "atc": "{$CALLSIGN}, taxi to {@PARKING}." },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, taxi to {@PARKING}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, clear of the active", "atc": "{$CALLSIGN}, Ground, proceed via {@TAXIPATH} to {@PARKING}." }
+  ],
+  "post_flight_parked": [
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, parked at {@PARKING}, engines shutdown, thanks for the help.", "atc": "{$CALLSIGN}, Roger, shutdown acknowledged. {@VALEDICTION(4)}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, on the stand, shutting down.", "atc": "{$CALLSIGN}, copy." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, engines off.", "atc": "{$CALLSIGN}, roger, shutdown acknowledged. {@VALEDICTION(4)}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, shutdown at the gate, see you on the return.", "atc": "{$CALLSIGN}, copy that, have a {@VALEDICTION(1)}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, on stand, shutdown.", "atc": "{$CALLSIGN}, roger, shutdown acknowledged. {@VALEDICTION(4)}" }
+  ],
+  "traffic_alert": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, [traffic alert] {@ATC_HEADING}" },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@ATC_HEADING} [, vector for traffic]" },
+    { "initiator": "atc", "atc": "{$CALLSIGN}, [traffic alert] {@ATC_HEADING} immediately" },
+    { "initiator": "atc", "pilot": "traffic in sight, {@ATC_HEADING}, {$CALLSIGN}", "atc": "{$CALLSIGN}, traffic insight at {@CONFLICT_CLOCK_POS}, {@ATC_HEADING}" }
+  ],
+  "traffic_alert_resolved" : [
+    { "initiator": "atc", "pilot": "{$FACILITY} resuming own navigation, {$CALLSIGN}.", "atc": "{$CALLSIGN}, clear of traffic, resume own navigation" },
+    { "initiator": "atc", "pilot": "{$FACILITY} roger, resuming own navigation, {$CALLSIGN}.", "atc": "{$CALLSIGN}, clear of conflict, resume own navigation" }
+  ]
+}

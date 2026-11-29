@@ -8,6 +8,7 @@ import (
 	"time"
 
 	d9 "github.com/curbz/decimal-niner/internal"
+	"github.com/curbz/decimal-niner/internal/appdata"
 	"github.com/curbz/decimal-niner/internal/atc"
 	"github.com/curbz/decimal-niner/internal/configui"
 	"github.com/curbz/decimal-niner/internal/logger"
@@ -47,20 +48,13 @@ func main() {
 
 	_ = ui
 
-	var cfgPath string
-
-	// logic to determine which path to use
-	if *configFlag != "" {
-		// If user provided a path, use it directly
-		cfgPath = *configFlag
-	} else {
-		// Check for custom config file location
-		cfgPath = os.Getenv("D9_CONFIG_PATH")
-		if cfgPath == "" {
-			cfgPath = "config.yaml"
-		} else {
-			log.Println("loading configuration from custom location", cfgPath)
-		}
+	paths, err := appdata.Resolve(*configFlag, os.Getenv("D9_RESOURCES_PATH"))
+	if err != nil {
+		log.Fatalf("failed to initialize application data: %v", err)
+	}
+	cfgPath := paths.ConfigFile
+	if paths.FirstRun {
+		log.Printf("created first-run configuration at %s", cfgPath)
 	}
 
 	// The dashboard is the default parent mode. Application services run in a
@@ -72,7 +66,7 @@ func main() {
 			uiConfig, _ := util.LoadConfig[d9config](cfgPath)
 
 			lifecycle := configui.NewProcessLifecycle(cfgPath, *mock)
-			uiServer := configui.New(cfgPath, "web")
+			uiServer := configui.New(cfgPath, paths.WebDir)
 			uiServer.SetLifecycle(lifecycle)
 			started, err := uiServer.Start(*uiAddr)
 			if err != nil {
@@ -111,6 +105,9 @@ func main() {
 		log.Fatalf("Error reading configuration file: %v\n", err)
 	}
 	d9.Resources = cfg.D9.Resources
+	if os.Getenv("D9_RESOURCES_PATH") != "" {
+		d9.Resources = paths.ResourcesDir
+	}
 
 	// Initialize the logger once at start
 	logger.Init(cfg.D9.LoggingLevel)
