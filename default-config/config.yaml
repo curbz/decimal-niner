@@ -1,0 +1,47 @@
+# Default decimal-niner configuration
+# The application copies this file into OS-specific user configuration on first run.
+
+d9:
+  resources_path: "resources"
+  logging_level: "info"
+  traffic_engine: "vat"
+  auto_start_traffic_engine: false
+  auto_open_ui_in_browser: true
+
+xplane_api:
+  web_api_http_url: "http://127.0.0.1:8086/api/v2"
+  web_api_websocket_url: "ws://127.0.0.1:8086/api/v2"
+
+atc:
+  message_buffer_size: 40
+  listen_all_frequencies: true
+  strict_flightplan_matching: false
+  airline_country_code_fallback: "EG"
+  airlines_file: "resources/airlines.json"
+  atc_data_file: ""
+  atc_regions_file: ""
+  atc_holds_file: ""
+  atc_nav_data_file: ""
+  atc_fixes_file: ""
+  airports_cifp_dir: ""
+  airports_data_file: ""
+  voices:
+    sox:
+      application: ""
+    piper:
+      application: ""
+      voice_directory: ""
+      speakers:
+        - voice_file: "en_GB-vctk-medium.onnx"
+          ids: []
+    handoff_valediction_factor: 5
+    say_again_factor: 30
+
+trafficglobal:
+  plugin_directory: ""
+
+d9traffic:
+  flight_plan_directory: ""
+
+vat:
+  refresh_interval_seconds: 2.5

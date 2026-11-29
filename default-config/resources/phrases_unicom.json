@@ -1,0 +1,153 @@
+{
+  "pre_flight_parked": [
+    {
+      "id": "pre_dest",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, at {@PARKING}, pre-flight for departure to {@DESTINATION}."
+    },
+    {
+      "id": "pre_atis",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, at {@PARKING}, receiving weather information."
+    }
+  ],
+  "startup": [
+    {
+      "id": "startup_eng",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, at {@PARKING}, engine start."
+    },
+    {
+      "id": "startup_ramp",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, at the ramp, starting engines for departure."
+    }
+  ],
+  "taxi_out": [
+    {
+      "id": "taxi_out_rwy",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, at {@PARKING}, taxiing to Runway {@RUNWAY}."
+    },
+    {
+      "id": "taxi_out_runup",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, taxiing to the run-up area for Runway {@RUNWAY}."
+    }
+  ],
+  "depart": [
+    {
+      "id": "depart_active",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, taking the active Runway {@RUNWAY} for departure."
+    },
+    {
+      "id": "depart_straight",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, departing Runway {@RUNWAY}, straight out departure."
+    }
+  ],
+  "climb_out": [
+    {
+      "id": "climb_pattern",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, airborne Runway {@RUNWAY}, climbing to {@ALTITUDE}."
+    },
+    {
+      "id": "climb_through",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, departing the pattern, climbing through {@ALTITUDE}."
+    }
+  ],
+  "cruise": [
+    {
+      "id": "cruise_level",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, level at {@ALTITUDE}, transiting the area."
+    }
+  ],
+  "approach": [
+    {
+      "id": "approach_downwind",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, entering left downwind for Runway {@RUNWAY}."
+    },
+    {
+      "id": "approach_descending",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, descending through {@ALTITUDE}, entering traffic pattern for {@RUNWAY}."
+    }
+  ],
+  "final": [
+    {
+      "id": "final_short",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, on short final for Runway {@RUNWAY}."
+    },
+    {
+      "id": "final_stop",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, established on final, Runway {@RUNWAY} full stop."
+    }
+  ],
+  "go_around": [
+    {
+      "id": "ga_rwy",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, going around Runway {@RUNWAY}."
+    },
+    {
+      "id": "ga_missed",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, executing missed approach Runway {@RUNWAY}, climbing to {@MA_ALTITUDE}."
+    }
+  ],
+  "braking": [
+    {
+      "id": "vacating_rwy",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, clear of Runway {@RUNWAY}."
+    },
+    {
+      "id": "vacating_ramp",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, vacating Runway {@RUNWAY}, taxiing to the ramp."
+    }
+  ],
+  "taxi_in": [
+    {
+      "id": "taxi_in_term",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, clear of the active, taxiing to the terminal."
+    },
+    {
+      "id": "taxi_in_parking",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, taxiing to parking at {@PARKING}."
+    }
+  ],
+  "holding": [
+    {
+      "id": "hold_descending",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, descending to holding altitude {@ALTITUDE}."
+    },
+    {
+      "id": "hold_established",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, established in the holding pattern at {@HOLD_FIX}."
+    }
+  ],
+  "post_flight_parked": [
+    {
+      "id": "shutdown_clear",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, clear of all taxiways, engine shutdown."
+    },
+    {
+      "id": "shutdown_parked",
+      "initiator": "pilot",
+      "pilot": "{$FACILITY} Traffic, {$CALLSIGN}, safely parked at {@PARKING}, shutting down."
+    }
+  ]
+}
