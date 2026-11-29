@@ -21,14 +21,12 @@ import (
 
 type d9config struct {
 	D9 struct {
-		LoggingLevel  string `yaml:"logging_level"`
-		TrafficEngine string `yaml:"traffic_engine"`
-		Resources     string `yaml:"resources_path"`
+		LoggingLevel           string `yaml:"logging_level"`
+		TrafficEngine          string `yaml:"traffic_engine"`
+		Resources              string `yaml:"resources_path"`
+		AutoStartTrafficEngine *bool  `yaml:"auto_start_traffic_engine"`
+		AutoOpenUIInBrowser    *bool  `yaml:"auto_open_ui_in_browser"`
 	} `yaml:"d9"`
-	UI struct {
-		AutostartApplication *bool `yaml:"autostart_application"`
-		OpenInBrowser        *bool `yaml:"open_in_browser"`
-	} `yaml:"ui"`
 }
 
 func main() {
@@ -81,10 +79,8 @@ func main() {
 				log.Fatalf("failed to start configuration UI: %v", err)
 			}
 
-			autostart := uiConfig != nil && uiConfig.UI.AutostartApplication != nil && *uiConfig.UI.AutostartApplication
-			if *mock {
-				autostart = true
-			}
+			autostart := uiConfig != nil && uiConfig.D9.AutoStartTrafficEngine != nil && *uiConfig.D9.AutoStartTrafficEngine
+
 			lifecycle.SetAutostarted(autostart)
 
 			if autostart {
@@ -93,7 +89,7 @@ func main() {
 				}
 			}
 
-			openBrowser := uiConfig == nil || uiConfig.UI.OpenInBrowser == nil || *uiConfig.UI.OpenInBrowser
+			openBrowser := uiConfig == nil || uiConfig.D9.AutoOpenUIInBrowser == nil || *uiConfig.D9.AutoOpenUIInBrowser
 			log.Printf("configuration UI listening at http://%s", *uiAddr)
 			if openBrowser && !*noBrowser {
 				if err := configui.OpenBrowser(*uiAddr); err != nil {

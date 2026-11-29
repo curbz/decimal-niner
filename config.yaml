@@ -1,48 +1,86 @@
 # D9
 d9:
-  resources_path: "resources"
-  logging_level: "info"
-  traffic_engine: "vat"  # trafficglobal, vat or d9traffic currently supported
-
+    resources_path: resources
+    logging_level: info
+    traffic_engine: vat
+    auto_start_traffic_engine: true
+    auto_open_ui_in_browser: true
 # X-Plane Connection Settings
 xplane_api:
-  web_api_http_url:       "http://127.0.0.1:8086/api/v2"
-  web_api_websocket_url:  "ws://127.0.0.1:8086/api/v2"
-
+    web_api_http_url: http://127.0.0.1:8086/api/v2
+    web_api_websocket_url: ws://127.0.0.1:8086/api/v2
 # ATC Settings
 atc:
-  message_buffer_size:    40
-  listen_all_frequencies: true
-  strict_flightplan_matching: false
-  airline_country_code_fallback: "EG"
-  airlines_file:     "resources/airlines.json"
-  atc_data_file:     "/home/dmorris/decimal-niner/X-Plane/atc.dat"
-  atc_regions_file:  "/home/dmorris/decimal-niner/X-Plane/atc_regions.dat"
-  atc_holds_file:    "/home/dmorris/decimal-niner/X-Plane/earth_hold.dat"
-  atc_nav_data_file: "/home/dmorris/decimal-niner/X-Plane/earth_nav.dat"
-  atc_fixes_file:    "/home/dmorris/decimal-niner/X-Plane/earth_fix.dat"
-  airports_cifp_dir: "/home/dmorris/decimal-niner/X-Plane/CIFP"
-  #airports_data_file:   "/home/dmorris/decimal-niner/X-Plane/apt.min.dat"  # minimal for development speed
-  airports_data_file:       "/home/dmorris/decimal-niner/X-Plane/apt.dat"   # full file - slow 
-  voices:
-    sox:
-      application: "/usr/bin/play"
-    piper:
-      application:        "/home/dmorris/.local/bin/piper"
-      voice_directory:    "/home/dmorris/piper-voices"
-      speakers:
-        - voice_file: "en_GB-vctk-medium.onnx"
-          ids: [3,7,9,13,14,19,20,22,27,28,29,30,31,36,38,39,46,48,50,55,57,58,60,62,63,69,70,71,72,75,76,78,79,92,94,96,98,99,102,104,107]
-    handoff_valediction_factor: 5  
-    say_again_factor: 30
+    message_buffer_size: 40
+    listen_all_frequencies: true
+    strict_flightplan_matching: false
+    airline_country_code_fallback: EG
+    airlines_file: resources/airlines.json
+    atc_data_file: /home/dmorris/decimal-niner/X-Plane/atc.dat
+    atc_regions_file: /home/dmorris/decimal-niner/X-Plane/atc_regions.dat
+    atc_holds_file: /home/dmorris/decimal-niner/X-Plane/earth_hold.dat
+    atc_nav_data_file: /home/dmorris/decimal-niner/X-Plane/earth_nav.dat
+    atc_fixes_file: /home/dmorris/decimal-niner/X-Plane/earth_fix.dat
+    airports_cifp_dir: /home/dmorris/decimal-niner/X-Plane/CIFP
+    #airports_data_file:   "/home/dmorris/decimal-niner/X-Plane/apt.min.dat"  # minimal for development speed
+    airports_data_file: /home/dmorris/decimal-niner/X-Plane/apt.dat
+    voices:
+        sox:
+            application: /usr/bin/play
+        piper:
+            application: /home/dmorris/.local/bin/piper
+            voice_directory: /home/dmorris/piper-voices
+            speakers:
+                - ids:
+                    - 3
+                    - 7
+                    - 9
+                    - 13
+                    - 14
+                    - 19
+                    - 20
+                    - 22
+                    - 27
+                    - 28
+                    - 29
+                    - 30
+                    - 31
+                    - 36
+                    - 38
+                    - 39
+                    - 46
+                    - 48
+                    - 50
+                    - 55
+                    - 57
+                    - 58
+                    - 60
+                    - 62
+                    - 63
+                    - 69
+                    - 70
+                    - 71
+                    - 72
+                    - 75
+                    - 76
+                    - 78
+                    - 79
+                    - 92
+                    - 94
+                    - 96
+                    - 98
+                    - 99
+                    - 102
+                    - 104
+                    - 107
+                  voice_file: en_GB-vctk-medium.onnx
+        handoff_valediction_factor: 5
+        say_again_factor: 30
 trafficglobal:
-  #plugin_directory: "/home/dmorris/decimal-niner/X-Plane/Resources/plugins/Traffic Global"
-  plugin_directory: "/home/dmorris/decimal-niner/X-Plane"
+    #plugin_directory: "/home/dmorris/decimal-niner/X-Plane/Resources/plugins/Traffic Global"
+    plugin_directory: /home/dmorris/decimal-niner/X-Plane
 d9traffic:
-  #flight_plan_directory: "/home/dmorris/decimal-niner/X-Plane"   # uses traffic global bgl
-  flight_plan_directory: "/home/dmorris/decimal-niner/X-Plane/Resources/plugins/Traffic Global"  # uses regents pack
+    #flight_plan_directory: "/home/dmorris/decimal-niner/X-Plane"   # uses traffic global bgl
+    flight_plan_directory: /home/dmorris/decimal-niner/X-Plane/Resources/plugins/Traffic Global
 vat:
-  refresh_interval_seconds: 2.5
-ui:
-  autostart_application: false
-  open_in_browser: true
+    refresh_interval_seconds: 2.5

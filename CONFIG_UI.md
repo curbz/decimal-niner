@@ -73,12 +73,12 @@ The dashboard itself remains available even when application startup fails. Use 
 The default configuration contains:
 
 ```yaml
-ui:
-  autostart_application: false
-  open_in_browser: true
+d9:
+  auto_start_traffic_engine: false
+  auto_open_ui_in_browser: true
 ```
 
-- `autostart_application: true` starts the application child process after the dashboard server starts.
-- `open_in_browser: false` prevents automatic browser launch.
+- `d9.auto_start_traffic_engine: true` starts the traffic engine after the dashboard server starts.
+- `d9.auto_open_ui_in_browser: false` prevents automatic browser launch.
 - `-no-open-browser` overrides browser opening from the command line.
 - `-ui` remains accepted as a backward-compatible dashboard flag.

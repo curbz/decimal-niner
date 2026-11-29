@@ -4,6 +4,8 @@ const $ = (selector) => document.querySelector(selector);
 const overrides = {
   "d9.logging_level": { type: "radio", options: ["debug", "info", "warn", "error"] },
   "d9.traffic_engine": { type: "radio", options: ["vat", "trafficglobal", "d9traffic"] },
+  "d9.auto_start_traffic_engine": { type: "checkbox" },
+  "d9.auto_open_ui_in_browser": { type: "checkbox" },
   "atc.listen_all_frequencies": { type: "checkbox" },
   "atc.strict_flightplan_matching": { type: "checkbox" },
   "atc.airlines_file": { type: "file" },
@@ -23,9 +25,7 @@ const overrides = {
   "vat.refresh_interval_seconds": { type: "number", step: 0.1, min: 0.1 },
   "trafficglobal.plugin_directory": { type: "directory" },
   "d9traffic.flight_plan_directory": { type: "directory" },
-  "d9.resources_path": { type: "directory" },
-  "ui.autostart_application": { type: "checkbox" },
-  "ui.open_in_browser": { type: "checkbox" }
+  "d9.resources_path": { type: "directory" }
 };
 
 function prettyName(key) {
@@ -242,13 +242,40 @@ async function saveConfig() {
   }
 }
 
+function configDirectory() {
+  if (!state.path) return "/";
+  const slash = state.path.lastIndexOf("/");
+  const backslash = state.path.lastIndexOf("\\");
+  const index = Math.max(slash, backslash);
+  return index >= 0 ? state.path.substring(0, index) : ".";
+}
+
+function parentPath(path) {
+  const normalized = path.replace(/\\/g, "/");
+  const index = normalized.lastIndexOf("/");
+  return index > 0 ? normalized.substring(0, index) : "/";
+}
+
 async function openBrowser(target, mode) {
   state.browserTarget = target;
   state.browserMode = mode;
   let initial = target.value;
-  if (!initial) initial = state.path ? state.path.substring(0, state.path.lastIndexOf("/")) : "/";
-  await browse(initial);
-  $("#browser").showModal();
+  if (mode === "file" && initial) {
+    const normalized = initial.replace(/\\/g, "/");
+    if (!normalized.startsWith("/") && !/^\w:\//.test(normalized)) {
+      initial = `${configDirectory().replace(/\\/g, "/")}/${normalized}`;
+    }
+    initial = parentPath(initial);
+  } else if (!initial) {
+    initial = mode === "file" ? configDirectory() : configDirectory();
+  }
+  try {
+    await browse(initial);
+    $("#browser").showModal();
+  } catch (error) {
+    $("#status").className = "error";
+    $("#status").textContent = error.message;
+  }
 }
 
 async function browse(path) {
@@ -259,11 +286,22 @@ async function browse(path) {
   $("#browser-path").textContent = data.path;
   const entries = $("#browser-entries");
   entries.replaceChildren();
+
   for (const entry of data.entries) {
-    const button = el("button", { type: "button", class: "browser-entry" }, `${entry.dir ? "📁" : "📄"} ${entry.name}`);
+    const button = el("button", { type: "button", class: "browser-entry" });
+    const icon = el("span", { class: "browser-icon" }, entry.dir ? "📁" : "📄");
+    const name = el("span", { class: "browser-name", title: entry.name }, entry.name);
+    button.appendChild(icon);
+    button.appendChild(name);
+
     button.addEventListener("click", async () => {
-      if (entry.dir) await browse(entry.path);
-      else state.browserPath = entry.path;
+      if (entry.dir) {
+        await browse(entry.path);
+      } else {
+        entries.querySelectorAll(".browser-entry").forEach(row => row.classList.remove("selected"));
+        button.classList.add("selected");
+        state.browserPath = entry.path;
+      }
     });
     entries.appendChild(button);
   }
