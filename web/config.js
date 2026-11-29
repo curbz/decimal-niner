@@ -1,4 +1,4 @@
-const state = { config: {}, path: "", browserTarget: null, browserMode: "file", browserPath: "" };
+const state = { config: {}, path: "", browserTarget: null, browserMode: "file", browserPath: "", derivedXPlanePaths: {} };
 const $ = (selector) => document.querySelector(selector);
 
 const overrides = {
@@ -25,8 +25,46 @@ const overrides = {
   "vat.refresh_interval_seconds": { type: "number", step: 0.1, min: 0.1 },
   "trafficglobal.plugin_directory": { type: "directory" },
   "d9traffic.flight_plan_directory": { type: "directory" },
-  "d9.resources_path": { type: "directory" }
+  "d9.resources_path": { type: "directory" },
+  "d9.xplane_install_path": { type: "directory" }
 };
+
+const xplaneRelativePaths = {
+  airports_cifp_dir: "Resources/default data/CIFP",
+  airports_data_file: "Global Scenery/Global Airports/Earth nav data/apt.dat",
+  atc_data_file: "Resources/default scenery/1200 atc data/Earth nav data/atc.dat",
+  atc_fixes_file: "Resources/default data/earth_fix.dat",
+  atc_holds_file: "Resources/default data/earth_hold.dat",
+  atc_nav_data_file: "Resources/default data/earth_nav.dat",
+  atc_regions_file: "Resources/default scenery/1200 atc data/Earth nav data/atc_regions.dat"
+};
+
+function joinInstallPath(base, relative) {
+  if (!base) return "";
+  const separator = base.includes("\\") ? "\\" : "/";
+  return base.replace(/[\\/]+$/, "") + separator + relative.split("/").join(separator);
+}
+
+function derivedXPlanePaths(base) {
+  const result = {};
+  for (const [field, relative] of Object.entries(xplaneRelativePaths)) {
+    result[field] = joinInstallPath(base, relative);
+  }
+  return result;
+}
+
+function updateDerivedAtcPaths(newInstall) {
+  const oldDerived = state.derivedXPlanePaths;
+  const newDerived = derivedXPlanePaths(newInstall);
+  for (const field of Object.keys(xplaneRelativePaths)) {
+    const input = document.querySelector(`[data-path="atc.${field}"]`);
+    if (!input) continue;
+    if (input.value === (oldDerived[field] || "")) {
+      input.value = newDerived[field];
+    }
+  }
+  state.derivedXPlanePaths = newDerived;
+}
 
 function prettyName(key) {
   return key.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
@@ -72,6 +110,9 @@ function createScalar(key, value, path) {
     const input = el("input", { id: `field-${path}`, type: "text", value: value == null ? "" : String(value) });
     input.dataset.path = path;
     input.dataset.type = typeof value === "number" ? "number" : "string";
+    if (path === "d9.xplane_install_path") {
+      input.addEventListener("change", () => updateDerivedAtcPaths(input.value));
+    }
     const browse = el("button", { type: "button" }, "Browse");
     browse.addEventListener("click", () => openBrowser(input, override.type));
     control.appendChild(input); control.appendChild(browse); wrapper.appendChild(control);
@@ -130,13 +171,15 @@ function collect() {
   return copy;
 }
 
-function createArray(key, values, path) {
+function createArray(key, values, path, showTitle = true) {
   const itemType = typeof values[0] === "number" ? (Number.isInteger(values[0]) ? "integer" : "number") : "string";
   const wrapper = el("div", { class: "array", path });
   wrapper.dataset.path = path;
   wrapper.dataset.itemType = itemType;
-  const title = el("label", {}, prettyName(key));
-  wrapper.appendChild(title);
+  if (showTitle) {
+    const title = el("label", {}, prettyName(key));
+    wrapper.appendChild(title);
+  }
 
   const addRow = (value = itemType === "integer" ? 0 : itemType === "number" ? 0 : "") => {
     const row = el("div", { class: "array-row" });
@@ -154,10 +197,24 @@ function createArray(key, values, path) {
 
 function createObjectCard(key, value, path) {
   const card = el("div", { class: "object-card" });
-  card.appendChild(el("strong", {}, prettyName(key)));
-  for (const [childKey, childValue] of Object.entries(value)) {
+
+  const orderedKeys = [];
+  if (Object.prototype.hasOwnProperty.call(value, "voice_file")) orderedKeys.push("voice_file");
+  for (const childKey of Object.keys(value)) {
+    if (childKey !== "voice_file") orderedKeys.push(childKey);
+  }
+
+  for (const childKey of orderedKeys) {
+    const childValue = value[childKey];
     const childPath = `${path}.${childKey}`;
-    card.appendChild(renderValue(childKey, childValue, childPath));
+    if (childKey === "ids") {
+      const details = el("details", { class: "speaker-ids" });
+      details.appendChild(el("summary", {}, "Speaker IDs"));
+      details.appendChild(createArray(childKey, childValue, childPath, false));
+      card.appendChild(details);
+    } else {
+      card.appendChild(renderValue(childKey, childValue, childPath));
+    }
   }
   return card;
 }
@@ -173,8 +230,14 @@ function renderValue(key, value, path) {
   if (value !== null && typeof value === "object") {
     const wrapper = el("div");
     wrapper.appendChild(el("strong", {}, prettyName(key)));
-    for (const [childKey, childValue] of Object.entries(value)) {
-      wrapper.appendChild(renderValue(childKey, childValue, `${path}.${childKey}`));
+
+    let orderedKeys = Object.keys(value);
+    if (path === "atc.voices.piper") {
+      orderedKeys = ["application", "voice_directory", "speakers"].filter(name => Object.prototype.hasOwnProperty.call(value, name));
+    }
+
+    for (const childKey of orderedKeys) {
+      wrapper.appendChild(renderValue(childKey, value[childKey], `${path}.${childKey}`));
     }
     return wrapper;
   }
@@ -184,9 +247,19 @@ function renderValue(key, value, path) {
 function renderSections(config) {
   const sections = $("#sections");
   sections.replaceChildren();
-  for (const [sectionName, value] of Object.entries(config)) {
-    const details = el("details", { class: "section", open: "" });
+
+  const sectionOrder = ["d9", "atc", "xplane_api", "trafficglobal", "d9traffic", "vat"];
+  const orderedNames = [
+    ...sectionOrder.filter(name => Object.prototype.hasOwnProperty.call(config, name)),
+    ...Object.keys(config).filter(name => !sectionOrder.includes(name))
+  ];
+
+  for (const sectionName of orderedNames) {
+    const value = config[sectionName];
+    const details = el("details", { class: "section" });
+    if (sectionName === "d9") details.open = true;
     details.appendChild(el("summary", {}, prettyName(sectionName)));
+
     const body = el("div", { class: "section-body" });
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {
       for (const [key, child] of Object.entries(value)) {
@@ -208,6 +281,8 @@ async function loadConfig() {
     const data = await response.json();
     state.config = data.config;
     state.path = data.path;
+    const install = data.config.d9?.xplane_install_path || data.config.xplane_api?.xplane_install_path || "";
+    state.derivedXPlanePaths = derivedXPlanePaths(install);
     $("#config-path").textContent = data.path;
     if (data.config.d9 && data.config.d9.traffic_engine) {
       $("#traffic-engine").textContent = data.config.d9.traffic_engine.toUpperCase();
@@ -266,8 +341,8 @@ async function openBrowser(target, mode) {
       initial = `${configDirectory().replace(/\\/g, "/")}/${normalized}`;
     }
     initial = parentPath(initial);
-  } else if (!initial) {
-    initial = mode === "file" ? configDirectory() : configDirectory();
+  } else {
+    initial = configDirectory();
   }
   try {
     await browse(initial);
@@ -320,7 +395,6 @@ async function refreshApplicationStatus() {
     badge.textContent = running ? "Running" : status.state === "error" ? `Error: ${status.error || "unknown"}` : status.state === "starting" ? "Starting" : status.state === "stopping" ? "Stopping" : "Stopped";
     badge.className = `state ${status.state || "stopped"}`;
     $("#traffic-engine").textContent = status.traffic_engine ? status.traffic_engine.toUpperCase() : "Not configured";
-
     toggle.textContent = running ? "Stop" : "Start";
     toggle.className = running ? "toggle-button stop" : "toggle-button";
     toggle.disabled = transient;
@@ -351,7 +425,7 @@ async function checkRadar() {
   const frame = $("#radar-frame");
   const status = $("#radar-status");
   try {
-    const response = await fetch("http://127.0.0.1:8096/", { mode: "no-cors" });
+    await fetch("http://127.0.0.1:8096/", { mode: "no-cors" });
     frame.src = "http://127.0.0.1:8096/";
     frame.hidden = false;
     status.hidden = true;
@@ -373,7 +447,10 @@ for (const tab of document.querySelectorAll(".tab")) {
 
 $("#save").addEventListener("click", saveConfig);
 $("#browser-select").addEventListener("click", () => {
-  if (state.browserTarget) state.browserTarget.value = state.browserPath;
+  if (state.browserTarget) {
+    state.browserTarget.value = state.browserPath;
+    state.browserTarget.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 });
 $("#app-toggle").addEventListener("click", toggleApplication);
 $("#radar-retry").addEventListener("click", checkRadar);

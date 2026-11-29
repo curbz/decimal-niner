@@ -7,6 +7,7 @@ d9:
   traffic_engine: "vat"
   auto_start_traffic_engine: false
   auto_open_ui_in_browser: true
+  xplane_install_path: ""
 
 xplane_api:
   web_api_http_url: "http://127.0.0.1:8086/api/v2"

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfigAPIReadAndPreserveUnknownFields(t *testing.T) {
@@ -63,5 +65,29 @@ func TestConfigValidation(t *testing.T) {
 				t.Fatalf("validateConfig() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestApplyXPlaneInstallPath(t *testing.T) {
+	var root yaml.Node
+	input := []byte("d9:\n  xplane_install_path: E:\\X-Plane 12\natc:\n  atc_data_file: E:\\X-Plane 12\\Resources\\default scenery\\1200 atc data\\Earth nav data\\atc.dat\n  atc_fixes_file: C:\\manual\\earth_fix.dat\n")
+	if err := yaml.Unmarshal(input, &root); err != nil {
+		t.Fatal(err)
+	}
+	submitted := map[string]any{
+		"d9": map[string]any{"xplane_install_path": `F:\X-Plane 12`},
+		"atc": map[string]any{
+			"atc_data_file":  `E:\X-Plane 12\Resources\default scenery\1200 atc data\Earth nav data\atc.dat`,
+			"atc_fixes_file": `C:\manual\earth_fix.dat`,
+		},
+	}
+	applyXPlaneInstallPath(root.Content[0], submitted)
+
+	atc := submitted["atc"].(map[string]any)
+	if atc["atc_data_file"] != `F:\X-Plane 12\Resources\default scenery\1200 atc data\Earth nav data\atc.dat` {
+		t.Fatalf("atc_data_file = %v", atc["atc_data_file"])
+	}
+	if atc["atc_fixes_file"] != `C:\manual\earth_fix.dat` {
+		t.Fatalf("manual override changed: %v", atc["atc_fixes_file"])
 	}
 }
