@@ -54,4 +54,13 @@ Search decimal-niner output for "error" to locate critical application errors.
 
 ----
 
+## Releases
+
+Semantic version tags matching `v*` create GitHub releases containing Linux, macOS, and Windows ZIP/TAR archives plus SHA-256 checksums.
+
+A release is published only after `go test ./...` passes. Pull requests and main-branch pushes run the same tests and build snapshot archives without publishing.
+
+See [RELEASE.md](RELEASE.md) for tagging and local validation instructions.
+See [FIRST_RUN.md](FIRST_RUN.md) for OS-specific first-run paths and subsequent-run behavior.
+
 This application has no affinity or relationship with Laminar Research or supported third party traffic plug-ins.

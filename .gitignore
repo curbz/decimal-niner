@@ -428,3 +428,8 @@ __debug_bin*
 # decimal-niner generated files
 d9log.txt
 
+# GoReleaser output and local binaries
+dist/
+decimal-niner
+decimal-niner.exe
+
