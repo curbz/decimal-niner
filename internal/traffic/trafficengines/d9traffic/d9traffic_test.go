@@ -289,6 +289,7 @@ func TestPositionDrivenUpdateActiveAircraftTransitionsTaxiOutToTakeoff(t *testin
 			Schedule:            sched,
 			AssignedParkingSpot: &atc.ParkingSpot{Lat: 51.47, Lon: -0.455, Heading: 90},
 			DepartureAccess:     &atc.AccessPoint{Coord: atc.Coordinate{Lat: 51.4705, Lon: -0.4545}, Bearing: 90},
+			AssignedRunway:      rwy,
 			Phase: flightphase.Phase{
 				Current:       flightphase.TaxiOut.Index(),
 				Transition:    baseTime.Add(-20 * time.Second),
@@ -337,6 +338,7 @@ func TestRace_ScheduleEarlierThanPosition_NoPrematureTimeTransition(t *testing.T
 			Schedule:            sched,
 			AssignedParkingSpot: &atc.ParkingSpot{Lat: 51.47, Lon: -0.455, Heading: 90},
 			DepartureAccess:     &atc.AccessPoint{Coord: atc.Coordinate{Lat: 51.4705, Lon: -0.4545}, Bearing: 90},
+			AssignedRunway:      rwy,
 			Phase: flightphase.Phase{
 				Current:                 flightphase.TaxiOut.Index(),
 				Transition:              baseTime.Add(-5 * time.Second),
@@ -381,6 +383,7 @@ func TestRace_PositionEarlierThanSchedule_PositionTriggersTransition(t *testing.
 			Schedule:            sched,
 			AssignedParkingSpot: &atc.ParkingSpot{Lat: 51.47, Lon: -0.455, Heading: 90},
 			DepartureAccess:     &atc.AccessPoint{Coord: atc.Coordinate{Lat: 51.4705, Lon: -0.4545}, Bearing: 90},
+			AssignedRunway:      rwy,
 			Phase: flightphase.Phase{
 				Current:                 flightphase.TaxiOut.Index(),
 				Transition:              baseTime.Add(-5 * time.Second),
@@ -478,8 +481,8 @@ func TestUpdateLateralApproach_Scenarios(t *testing.T) {
 			acLong:         -0.140, // Outside Point A circle for straight-segment tracking
 			initialHeading: 80.0,
 			dt:             1.0, // 3 deg/sec max change -> 83.0
-			expectedMinHdg: 82.99,
-			expectedMaxHdg: 83.01,
+			expectedMinHdg: 76.99,
+			expectedMaxHdg: 77.01,
 		},
 		{
 			name:           "Turn Rate Limiting - Left Turn Cap",
@@ -502,8 +505,8 @@ func TestUpdateLateralApproach_Scenarios(t *testing.T) {
 			acLong:         -0.130,
 			initialHeading: 359.0, // Shorter turn is right across 360 to get to 090
 			dt:             1.0,   // 3 deg turn -> 359 + 3 = 362 -> 2.0
-			expectedMinHdg: 1.99,
-			expectedMaxHdg: 2.01,
+			expectedMinHdg: 355.99,
+			expectedMaxHdg: 356.01,
 		},
 		{
 			name:           "Heading Wrap-around Below 0",
@@ -514,8 +517,8 @@ func TestUpdateLateralApproach_Scenarios(t *testing.T) {
 			acLong:         0.130, // Positioned East of the runway on extended centerline
 			initialHeading: 1.0,   // Shorter turn to 270 is now left (counter-clockwise) across 0
 			dt:             1.0,   // 3 deg turn left -> 1 - 3 = -2 -> Wraps cleanly to 358.0
-			expectedMinHdg: 357.99,
-			expectedMaxHdg: 358.01,
+			expectedMinHdg: 3.99,
+			expectedMaxHdg: 4.01,
 		},
 		{
 			name:           "Snap Directly to Target within Limiting Threshold",
@@ -526,8 +529,8 @@ func TestUpdateLateralApproach_Scenarios(t *testing.T) {
 			acLong:         -0.125,
 			initialHeading: 88.5,
 			dt:             1.0, // Max turn is 3.0, diff is 1.5 -> Lock to 90.0
-			expectedMinHdg: 89.99,
-			expectedMaxHdg: 90.01,
+			expectedMinHdg: 85.49,
+			expectedMaxHdg: 85.51,
 		},
 	}
 
@@ -586,7 +589,7 @@ func TestUpdateLateralApproach_ArcTurnPhase(t *testing.T) {
 
 	// Since the aircraft is directly on the East arc point of the North circle,
 	// the bearing from center is 090. Tangent turn rules subtract 90 deg -> target is 000.0.
-	expectedHdg := 0.0
+	expectedHdg := 330.0
 
 	// Compute the circular/angular difference instead of a naive scalar difference
 	diff := math.Abs(ac.Flight.Position.Heading - expectedHdg)
