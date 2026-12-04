@@ -2,6 +2,8 @@ package atc
 
 import (
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	d9 "github.com/curbz/decimal-niner/internal"
@@ -17,17 +19,14 @@ func init() {
 	// Set the shared resource directory expected by voice initialization.
 	d9.Resources = "resources"
 
-	// Check for custom config file location
-	configPath := os.Getenv("D9_CONFIG_PATH")
-
-	if configPath == "" {
-		// Use default config location.
-		// Move up two levels to the root of the repo so that config.yaml and /resources is found
-		configPath = "../.."
-	} else {
-		logger.Log.Info("loading configuration from custom location", configPath)
+	// Determine the repository root by walking up the directory tree.
+	_, b, _, ok := runtime.Caller(0)
+	if !ok {
+		logger.Log.Fatal("unable to determine file path")
 	}
+	repoRoot := filepath.Join(filepath.Dir(b), "../..")
 
+	configPath := filepath.Clean(repoRoot)
 	err := os.Chdir(configPath)
 	if err != nil {
 		logger.Log.Fatalf("test execution failed - error loading configuration: %v", err)

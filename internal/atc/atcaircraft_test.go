@@ -292,7 +292,7 @@ func TestAddFlightPlan(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			atcService, _ := New("config.yaml", tt.schedules, make(map[string]bool))
+			atcService := &Service{FlightSchedules: tt.schedules, Config: &config{}}
 
 			ac := &Aircraft{
 				Registration: tt.registration,

@@ -106,8 +106,10 @@ func parseATCdatFiles(path string, isRegion bool, requiredICAOs map[string]bool)
 				// If it's a local airport role (DEL, GND, TWR), check requiredICAOs.
 				// If it's a wide-area role (TRACON, CTR), always keep it.
 				if roleStr == "del" || roleStr == "gnd" || roleStr == "twr" {
-					if _, found := requiredICAOs[cur.ICAO]; !found {
-						isRequired = false
+					if requiredICAOs != nil {
+						if _, found := requiredICAOs[cur.ICAO]; !found {
+							isRequired = false
+						}
 					}
 				}
 			}

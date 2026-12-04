@@ -3,16 +3,11 @@ package atc
 import (
 	"os"
 	"testing"
-
-	d9 "github.com/curbz/decimal-niner/internal"
-	"github.com/curbz/decimal-niner/internal/flightplan"
 )
 
 func TestLocateController(t *testing.T) {
 
-	requiredAirports := map[string]bool{"EGLL": true, "EGKA": true, "EGNX": true, "EGHI": true}
-	d9.Resources = "resources"
-	atcService, _ := New("config.yaml", make(map[string][]flightplan.ScheduledFlight), requiredAirports)
+	atcService := mockControllerService()
 
 	tests := []struct {
 		label        string
@@ -65,13 +60,7 @@ func TestLocateController(t *testing.T) {
 }
 
 func TestLocateControllerGlobal(t *testing.T) {
-	requiredAirports := map[string]bool{
-		"EGLL": true, "KJFK": true, "RJTT": true,
-		"NZAA": true, "FACT": true,
-	}
-
-	d9.Resources = "resources"
-	atcService, _ := New("config.yaml", nil, requiredAirports)
+	atcService := mockControllerService()
 
 	tests := []struct {
 		label      string
@@ -276,8 +265,7 @@ func TestLocateControllerTierLogic(t *testing.T) {
 
 func TestUnicomFallbackLogic(t *testing.T) {
 
-	d9.Resources = "resources"
-	s, _ := New("config.yaml", nil, map[string]bool{"EGTF": true})
+	s := mockControllerService()
 	lat, lon := 51.35, -0.56
 
 	// 1. Search for a role we are SURE isn't there (e.g., Role 6 - Center)
@@ -373,4 +361,36 @@ CONTROLLER_END
 	if ground.RoleID != 2 || ground.ICAO != "KDEN" {
 		t.Fatalf("expected KDEN ground controller, got ICAO=%s role=%d", ground.ICAO, ground.RoleID)
 	}
+}
+
+func mockControllerService() *Service {
+	egllGround := &Controller{Name: "London Heathrow Ground", ICAO: "EGLL", RoleID: RoleGND, IsPoint: true, Lat: 51.4706, Lon: -0.4522, Freqs: []int{121900}}
+	egllTower := &Controller{Name: "London Heathrow Tower", ICAO: "EGLL", RoleID: RoleTWR, IsPoint: true, Lat: 51.4706, Lon: -0.4522, Freqs: []int{118500}}
+	egnxGround := &Controller{Name: "East Midlands Ground", ICAO: "EGNX", RoleID: RoleGND, IsPoint: true, Lat: 52.8311, Lon: -1.3281, Freqs: []int{121900}}
+	egkaGround := &Controller{Name: "Shoreham Ground", ICAO: "EGKA", RoleID: RoleGND, IsPoint: true, Lat: 50.835, Lon: -0.297, Freqs: []int{123225}}
+	nzaaTower := &Controller{Name: "Auckland Tower", ICAO: "NZAA", RoleID: RoleTWR, IsPoint: true, Lat: -37.008, Lon: 174.79, Freqs: []int{118700}}
+	kjfkGround := &Controller{Name: "JFK Ground", ICAO: "KJFK", RoleID: RoleGND, IsPoint: true, Lat: 40.641, Lon: -73.778, Freqs: []int{121900}}
+	kjfkDeparture := &Controller{Name: "JFK Departure", ICAO: "KJFK", RoleID: 4, IsPoint: true, Lat: 40.70, Lon: -73.80, Freqs: []int{123900}}
+	rjttTower := &Controller{Name: "Tokyo Tower", ICAO: "RJTT", RoleID: RoleTWR, IsPoint: true, Lat: 35.54, Lon: 139.78, Freqs: []int{118100}}
+	factApproach := &Controller{Name: "Cape Town Approach", ICAO: "FACT", RoleID: 5, IsPoint: true, Lat: -33.97, Lon: 18.60, Freqs: []int{119700}}
+	egtfTower := &Controller{Name: "Fairoaks Tower", ICAO: "EGTF", RoleID: RoleTWR, IsPoint: true, Lat: 51.35, Lon: -0.56, Freqs: []int{123425}}
+	kdenTower := &Controller{Name: "KDEN Tower", ICAO: "KDEN", RoleID: RoleTWR, IsPoint: true, Lat: 39.861667, Lon: -104.673167, Freqs: []int{132350}}
+	kdenGround := &Controller{Name: "KDEN Ground", ICAO: "KDEN", RoleID: RoleGND, IsPoint: true, Lat: 39.861667, Lon: -104.673167, Freqs: []int{121850}}
+
+	londonCenter := &Controller{Name: "London Center", ICAO: "EGTT", RoleID: RoleCTR, Freqs: []int{133700}, Airspaces: []Airspace{{Floor: 0, Ceiling: 60000, MinLat: 40, MaxLat: 60, MinLon: -10, MaxLon: 10, Area: 5000, Points: [][2]float64{{40, -10}, {60, -10}, {60, 10}, {40, 10}}}}}
+	shannonOceanic := &Controller{Name: "Shannon Oceanic", ICAO: "EGGX", RoleID: RoleCTR, Freqs: []int{131800}, Airspaces: []Airspace{{Floor: 0, Ceiling: 60000, MinLat: 30, MaxLat: 70, MinLon: -40, MaxLon: 0, Area: 5000, Points: [][2]float64{{30, -40}, {70, -40}, {70, 0}, {30, 0}}}}}
+	zozCenter := &Controller{Name: "Auckland Oceanic", ICAO: "ZOZ", RoleID: RoleCTR, Freqs: []int{132400}, Airspaces: []Airspace{{Floor: 0, Ceiling: 60000, MinLat: -45, MaxLat: -25, MinLon: 170, MaxLon: 180, Area: 5000, Points: [][2]float64{{-45, 170}, {-25, 170}, {-25, 180}, {-45, 180}}}}}
+
+	controllers := []*Controller{egllGround, egllTower, egnxGround, egkaGround, nzaaTower, kjfkGround, kjfkDeparture, rjttTower, factApproach, egtfTower, kdenTower, kdenGround, londonCenter, shannonOceanic, zozCenter}
+	airports := map[string]*Airport{
+		"EGLL": {ICAO: "EGLL", Lat: 51.4706, Lon: -0.4522, Controllers: []*Controller{egllGround, egllTower}},
+		"EGKA": {ICAO: "EGKA", Lat: 50.835, Lon: -0.297, Controllers: []*Controller{egkaGround}},
+		"NZAA": {ICAO: "NZAA", Lat: -37.008, Lon: 174.79, Controllers: []*Controller{nzaaTower}},
+		"KJFK": {ICAO: "KJFK", Lat: 40.641, Lon: -73.778, Controllers: []*Controller{kjfkGround, kjfkDeparture}},
+		"RJTT": {ICAO: "RJTT", Lat: 35.54, Lon: 139.78, Controllers: []*Controller{rjttTower}},
+		"FACT": {ICAO: "FACT", Lat: -33.97, Lon: 18.60, Controllers: []*Controller{factApproach}},
+		"EGTF": {ICAO: "EGTF", Lat: 51.35, Lon: -0.56, Controllers: []*Controller{egtfTower}},
+		"KDEN": {ICAO: "KDEN", Lat: 39.861667, Lon: -104.673167, Controllers: []*Controller{kdenTower, kdenGround}},
+	}
+	return &Service{Controllers: controllers, Airports: airports}
 }
