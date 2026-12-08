@@ -2,7 +2,7 @@
 d9:
     resources_path: resources
     logging_level: info
-    traffic_engine: vat
+    traffic_engine: d9traffic
     auto_start_traffic_engine: true
     auto_open_ui_in_browser: true
     xplane_install_path: /home/dmorris/decimal-niner/X-Plane

@@ -1566,34 +1566,69 @@ func (e *D9TrafficEngine) releaseParking(icao string, spot *atc.ParkingSpot) {
 }
 
 func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
-	if ap == nil {
-		return
-	}
 	weather := e.AtcService.GetWeatherState()
-	var primary *atc.Runway
-	best := -1000.0
+
+	// Identify the primary active runway orientation from wind.
+	var primaryRwy *atc.Runway
+	highestScore := -1000.0
 	for _, rwy := range ap.Runways {
 		score := e.getRunwayUtilityScore(rwy, weather.Wind.Direction, weather.Wind.Speed)
-		if score > best {
-			best, primary = score, rwy
+		if score > highestScore {
+			highestScore = score
+			primaryRwy = rwy
 		}
 	}
-	if primary == nil {
+	if primaryRwy == nil {
+		util.LogErrWithLabel("D9TRAFFIC", "unable to determine active runway for airport %s", ap.ICAO)
 		return
 	}
-	candidates := e.getViableRunways(ap)
-	if len(candidates) == 0 {
-		candidates = []*atc.Runway{primary}
+
+	// Only runways in the primary wind orientation may be allocated.
+	activeOrientation := int(math.Round(primaryRwy.Heading / 10.0))
+	viable := e.getViableRunways(ap)
+	orientations := e.groupRunwaysByOrientation(viable)
+	candidates, exists := orientations[activeOrientation]
+	if !exists || len(candidates) == 0 {
+		candidates = []*atc.Runway{primaryRwy}
 	}
-	depart := e.selectBestDepartureRunway(ap, candidates, weather)
-	arrive := e.selectBestArrivalRunway(ap, candidates, weather)
-	if depart == nil {
-		depart = primary
+
+	if len(candidates) == 1 {
+		e.AirportConfig[ap.ICAO] = ActiveRunwaySet{
+			Arrival:       candidates[0],
+			Departure:     candidates[0],
+			LastWindSpeed: weather.Wind.Speed,
+			LastWindDir:   weather.Wind.Direction,
+		}
+		return
 	}
-	if arrive == nil {
-		arrive = primary
+
+	bestDeparture := e.selectBestDepartureRunway(ap, candidates, weather)
+	bestArrival := e.selectBestArrivalRunway(ap, candidates, weather)
+	if bestDeparture == nil {
+		bestDeparture = primaryRwy
 	}
-	e.AirportConfig[ap.ICAO] = ActiveRunwaySet{Arrival: arrive, Departure: depart, LastWindDir: weather.Wind.Direction, LastWindSpeed: weather.Wind.Speed}
+	if bestArrival == nil {
+		bestArrival = primaryRwy
+	}
+
+	// If both roles select the same runway, allocate a distinct parallel runway.
+	if bestDeparture.Name == bestArrival.Name && len(candidates) >= 2 {
+		if len(bestDeparture.SIDs) >= len(bestArrival.STARs) {
+			bestArrival = e.selectSecondaryRunway(ap, candidates, bestDeparture, false)
+		} else {
+			bestDeparture = e.selectSecondaryRunway(ap, candidates, bestArrival, true)
+		}
+	}
+
+	e.AirportConfig[ap.ICAO] = ActiveRunwaySet{
+		Arrival:       bestArrival,
+		Departure:     bestDeparture,
+		LastWindSpeed: weather.Wind.Speed,
+		LastWindDir:   weather.Wind.Direction,
+	}
+
+	util.LogWithLabel("D9TRAFFIC", "%s runway config update: arriving %s (%d STARs), departing %s (%d SIDs)",
+		ap.ICAO, bestArrival.Name, len(bestArrival.STARs), bestDeparture.Name, len(bestDeparture.SIDs))
 }
 
 func (e *D9TrafficEngine) getRunwayLock(ap *atc.Airport, rwy *atc.Runway, ac *atc.Aircraft) bool {

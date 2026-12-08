@@ -727,3 +727,40 @@ func TestMonitoringRadiusFallback(t *testing.T) {
 		t.Fatalf("expected default radius %f, got %f", DEFAULT_MONITORING_RADIUS_NM, got)
 	}
 }
+
+func TestRefreshRunwayConfigUsesWindOrientation(t *testing.T) {
+	e := newTestEngine(time.Now())
+	e.AtcService.Weather = &atc.Weather{
+		Wind: &atc.Wind{Direction: 170, Speed: 10},
+	}
+	e.AirportConfig = make(map[string]ActiveRunwaySet)
+
+	rwy17L := &atc.Runway{Name: "17L", Heading: 170, Length: 4000,
+		SIDs: []*atc.Procedure{{Name: "DEP17L"}}, STARs: nil}
+	rwy17R := &atc.Runway{Name: "17R", Heading: 170, Length: 4000,
+		SIDs: nil, STARs: []*atc.Procedure{{Name: "ARR17R"}}}
+	rwy26 := &atc.Runway{Name: "26", Heading: 260, Length: 4000,
+		SIDs:  nil,
+		STARs: nil,
+	}
+
+	ap := &atc.Airport{ICAO: "KDEN", Lat: 39.8561, Lon: -104.6737,
+		Runways: map[string]*atc.Runway{"17L": rwy17L, "17R": rwy17R, "26": rwy26}}
+
+	e.refreshRunwayConfig(ap)
+	config := e.AirportConfig["KDEN"]
+
+	if config.Departure == nil || config.Arrival == nil {
+		t.Fatal("expected both arrival and departure runways to be allocated")
+	}
+	if config.Departure.Name == "26" || config.Arrival.Name == "26" {
+		t.Fatalf("KDEN 26 should not be active in 170-degree flow: arrival=%s (%.0f), departure=%s (%.0f)",
+			config.Arrival.Name, config.Arrival.Heading, config.Departure.Name, config.Departure.Heading)
+	}
+	if config.Departure.Name == config.Arrival.Name {
+		// KDEN has parallel 17L/17R, so verify the independent-role selection remains valid.
+		if config.Departure.Name != "17L" && config.Departure.Name != "17R" {
+			t.Fatalf("unexpected KDEN active runway %s", config.Departure.Name)
+		}
+	}
+}
