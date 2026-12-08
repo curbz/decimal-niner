@@ -699,3 +699,31 @@ func TestCollisionManeuverInitiationAndCompletion(t *testing.T) {
 		t.Logf("note: final heading may differ from start due to phase transitions, got start=%f final=%f diff=%f", startHeading, finalHeading, diff)
 	}
 }
+
+func TestMonitoringRadiusRemoval(t *testing.T) {
+	e := newTestEngine(time.Now())
+	e.MonitoringRadiusNM = 50
+	e.AtcService.UserState.Position = atc.Position{Lat: 51.4700, Long: -0.4543}
+	e.ActiveAircraft = make(map[string]*atc.Aircraft)
+
+	inside := &atc.Aircraft{Registration: "IN", Flight: atc.Flight{Number: 1, Schedule: &flightplan.ScheduledFlight{}, Position: atc.Position{Lat: 51.5, Long: -0.45}, Phase: flightphase.Phase{Current: flightphase.Parked.Index(), EstimatedNextTransition: time.Now().Add(time.Hour)}}}
+	outside := &atc.Aircraft{Registration: "OUT", Flight: atc.Flight{Number: 2, Schedule: &flightplan.ScheduledFlight{}, Position: atc.Position{Lat: 52.5, Long: -1.5}, Phase: flightphase.Phase{Current: flightphase.Parked.Index(), EstimatedNextTransition: time.Now().Add(time.Hour)}}}
+	e.ActiveAircraft[getActiveAircraftKey(inside)] = inside
+	e.ActiveAircraft[getActiveAircraftKey(outside)] = outside
+
+	e.updateActiveAircraft(nil)
+
+	if _, exists := e.ActiveAircraft[getActiveAircraftKey(inside)]; !exists {
+		t.Fatal("inside-radius aircraft should remain monitored")
+	}
+	if _, exists := e.ActiveAircraft[getActiveAircraftKey(outside)]; exists {
+		t.Fatal("outside-radius aircraft should be removed")
+	}
+}
+
+func TestMonitoringRadiusFallback(t *testing.T) {
+	e := &D9TrafficEngine{}
+	if got := e.monitoringRadiusNM(); got != DEFAULT_MONITORING_RADIUS_NM {
+		t.Fatalf("expected default radius %f, got %f", DEFAULT_MONITORING_RADIUS_NM, got)
+	}
+}

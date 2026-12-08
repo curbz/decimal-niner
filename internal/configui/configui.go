@@ -144,7 +144,32 @@ func (s *Server) loadNode() (*yaml.Node, error) {
 	if len(root.Content) == 0 {
 		return nil, fmt.Errorf("config is empty")
 	}
-	return root.Content[0], nil
+	rootMapping := root.Content[0]
+	var d9Traffic *yaml.Node
+	for i := 0; i+1 < len(rootMapping.Content); i += 2 {
+		if rootMapping.Content[i].Value == "d9traffic" {
+			d9Traffic = rootMapping.Content[i+1]
+			break
+		}
+	}
+	if d9Traffic == nil {
+		d9Traffic = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		rootMapping.Content = append(rootMapping.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "d9traffic"}, d9Traffic)
+	}
+	foundRadius := false
+	for i := 0; i+1 < len(d9Traffic.Content); i += 2 {
+		if d9Traffic.Content[i].Value == "monitoring_radius_nm" {
+			foundRadius = true
+			break
+		}
+	}
+	if !foundRadius {
+		d9Traffic.Content = append(d9Traffic.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "monitoring_radius_nm"},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "50"})
+	}
+	return rootMapping, nil
 }
 
 func (s *Server) saveNode(root *yaml.Node) error {
@@ -326,6 +351,24 @@ func validateConfig(config map[string]any) error {
 	if vat, ok := config["vat"].(map[string]any); ok {
 		if interval, exists := vat["refresh_interval_seconds"].(float64); exists && interval <= 0 {
 			return fmt.Errorf("vat.refresh_interval_seconds must be greater than zero")
+		}
+	}
+	if d9traffic, ok := config["d9traffic"].(map[string]any); ok {
+		if raw, exists := d9traffic["monitoring_radius_nm"]; exists {
+			var radius float64
+			switch value := raw.(type) {
+			case float64:
+				radius = value
+			case int:
+				radius = float64(value)
+			case int64:
+				radius = float64(value)
+			default:
+				return fmt.Errorf("d9traffic.monitoring_radius_nm must be a number greater than zero")
+			}
+			if radius <= 0 {
+				return fmt.Errorf("d9traffic.monitoring_radius_nm must be greater than zero")
+			}
 		}
 	}
 	return nil

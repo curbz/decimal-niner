@@ -43,6 +43,7 @@ trafficglobal:
 
 d9traffic:
   flight_plan_directory: ""
+  monitoring_radius_nm: 50
 
 vat:
   refresh_interval_seconds: 2.5

@@ -25,6 +25,7 @@ const overrides = {
   "vat.refresh_interval_seconds": { type: "number", step: 0.1, min: 0.1 },
   "trafficglobal.plugin_directory": { type: "directory" },
   "d9traffic.flight_plan_directory": { type: "directory" },
+  "d9traffic.monitoring_radius_nm": { type: "number", step: 1, min: 1 },
   "d9.resources_path": { type: "directory" },
   "d9.xplane_install_path": { type: "directory" }
 };
