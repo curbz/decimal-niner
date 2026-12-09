@@ -437,7 +437,8 @@ func samplePayloadForName(name, vt string, iter int) interface{} {
 	case simdata.DRSimWeatherRegionWindSpeed:
 		return []float64{5.0 + float64(iter)}
 	case simdata.DRSimWeatherRegionWindDirection:
-		return []float64{90.0 + float64(iter*4)}
+		// Keep direction fixed to avoid runway flow churn while using mock data.
+		return []float64{90.0}
 
 	// --- AI Aircraft Data (Moving around EGLL) ---
 	case simdata.DRTrafficEngineAIPositionLat:
