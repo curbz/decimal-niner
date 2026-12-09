@@ -20,6 +20,7 @@ import (
 	xpapimodel "github.com/curbz/decimal-niner/internal/xplaneapi/xpapimodel"
 	"github.com/curbz/decimal-niner/pkg/geometry"
 	"github.com/curbz/decimal-niner/pkg/util"
+	"github.com/mohae/deepcopy"
 )
 
 type D9TrafficEngine struct {
@@ -128,6 +129,13 @@ func New(cfgPath string) (atc.TrafficEngine, error) {
 		RunwayLocks:        make(map[string]*RunwayLock), // Key is a unique Runway ID (e.g., "EGLL-09L-27R")
 		RunwayQueues:       make(map[string]map[string]time.Time),
 	}, nil
+}
+
+func (e *D9TrafficEngine) monitoringRadiusNM() float64 {
+	if e.MonitoringRadiusNM > 0 {
+		return e.MonitoringRadiusNM
+	}
+	return DEFAULT_MONITORING_RADIUS_NM
 }
 
 func (e *D9TrafficEngine) SetATCService(atcService *atc.Service) {
@@ -503,7 +511,7 @@ func (e *D9TrafficEngine) updateActiveAircraft(relevantICAOs []string) {
 				util.LogWithLabel(ac.Registration,
 					"removing aircraft from monitoring - position is %0.1f NM from user (radius %0.1f NM)",
 					distanceNM, e.monitoringRadiusNM())
-				e.removeActiveAircraft(ac)
+				delete(e.ActiveAircraft, getActiveAircraftKey(ac))
 				continue
 			}
 		}
@@ -561,6 +569,27 @@ func (e *D9TrafficEngine) updateActiveAircraft(relevantICAOs []string) {
 				continue
 			}
 		}
+
+		//TODO: change to using a distance radius
+		// if airport is not relevant to the user's current context, skip it
+		// if airport != nil {
+		// 	isRelevant := false
+		// 	for _, icao := range relevantICAOs {
+		// 		if icao == airport.ICAO {
+		// 			isRelevant = true
+		// 			break
+		// 		}
+		// 	}
+		// 	if !isRelevant {
+		// 		util.LogWithLabel(ac.Registration, "skipping update - target icao of %s is no longer related to the user's current context: %v",
+		// 			airport.ICAO, relevantICAOs)
+		// 		//TODO: consider what to do -terminate tracking?
+		// 		continue
+		// 	}
+		// } else {
+		// 	util.LogWarnWithLabel(ac.Registration, "skipping update - target icao not found", targetICAO)
+		// 	continue
+		// }
 
 		switch flightphase.FlightPhase(ac.Flight.Phase.Current) {
 		case flightphase.Unknown:
@@ -1030,7 +1059,7 @@ func (e *D9TrafficEngine) updateLinearPosition(ac *atc.Aircraft, ctxAp *atc.Airp
 			startPos.Lat, startPos.Long = geometry.Project(centerline15NMLat, centerline15NMLon, offsetHeading, constants.InterceptLOCSegmentANM)
 		}
 
-		FAFDistNM := constants.DefaultApproachExitFinalEntryNM
+		FAFDistNM = constants.DefaultApproachExitFinalEntryNM
 		if rwy.FAFdistNM > 0 {
 			FAFDistNM = rwy.FAFdistNM
 		}
@@ -1251,6 +1280,8 @@ func (e *D9TrafficEngine) updateLinearPosition(ac *atc.Aircraft, ctxAp *atc.Airp
 	}
 }
 
+// getActiveAirport returns the origin (departing) airport when the aircraft is in a departing phase,
+// otherwise the destination airport is returned. The context, arrival or departure, is also returned.
 func (e *D9TrafficEngine) getActiveAirport(ac *atc.Aircraft) (*atc.Airport, int) {
 	if ac.Flight.Phase.Class >= flightclass.Cruising {
 		return e.AtcService.Airports[ac.Flight.Schedule.IcaoDest], atc.ARRIVAL_CONTEXT
@@ -1376,201 +1407,692 @@ func (e *D9TrafficEngine) updateTaxiPosition(ac *atc.Aircraft, airport *atc.Airp
 }
 
 func (e *D9TrafficEngine) updateHoldingPosition(ac *atc.Aircraft, rwy *atc.Runway) {
-	if ac == nil || ac.Flight.Holding == nil {
-		return
-	}
 	holding := ac.Flight.Holding
-	if holding.AssignedHoldIdent == "" {
+	if holding == nil || holding.AssignedHoldIdent == "" {
+		util.LogErrWithLabel(ac.Registration, "updateHoldingPosition invoked but no hold assigned - possible bug")
 		return
 	}
+
+	// Look up the hold by identifier
 	hold := e.AtcService.GetHoldByIdent(holding.AssignedHoldIdent)
 	if hold == nil {
+		util.LogErrWithLabel(ac.Registration, "hold %s not found - possible bug", holding.AssignedHoldIdent)
 		return
 	}
 
 	now := e.AtcService.GetCurrentZuluTime()
-	deltaSeconds := getLastUpdateDeltaTimeSec(ac, now)
+
+	// --- 1. DYNAMIC DELTA TIME CALCULATION ---
+	deltaTimeSeconds := 1.0
+	if !ac.Flight.Phase.LastUpdateTime.IsZero() {
+		deltaTimeSeconds = now.Sub(ac.Flight.Phase.LastUpdateTime).Seconds()
+	}
 	ac.Flight.Phase.LastUpdateTime = now
 
-	if !holding.ArrivedAtHoldFix {
-		distance := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, hold.Lat, hold.Lon)
-		if distance > 0.5 {
-			targetHeading := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, hold.Lat, hold.Lon)
-			applySmoothTurnHeading(ac, targetHeading, 3.0, deltaSeconds)
-			speed := e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Approach)
-			lat, lon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, speed*(deltaSeconds/3600.0))
-			ac.Flight.Position.Lat, ac.Flight.Position.Long = lat, lon
-			ac.Flight.TargetHeading = targetHeading
-			return
+	// --- 2. DETERMINISTIC STACK ALTITUDE LOGIC ---
+	var stack []*atc.Aircraft
+	for _, aircraft := range e.ActiveAircraft {
+		if aircraft != nil && flightphase.FlightPhase(aircraft.Flight.Phase.Current) == flightphase.Holding && aircraft.Flight.Holding.AssignedHoldIdent == holding.AssignedHoldIdent {
+			stack = append(stack, aircraft)
 		}
-		holding.ArrivedAtHoldFix = true
-		holding.PatternEntryTime = now
 	}
 
-	if holding.ExitingHold {
-		if holding.TargetApproachFix == nil {
-			ac.Flight.Phase.PositionComplete = true
-			ac.Flight.Holding = nil
+	sort.Slice(stack, func(i, j int) bool {
+		return stack[i].Flight.Holding.AssignedHoldTime.Before(stack[j].Flight.Holding.AssignedHoldTime)
+	})
+
+	for i, a := range stack {
+		a.Flight.Holding.TargetHoldAlt = float64(hold.MinAlt + (i * 1000))
+		a.Flight.TargetAltitude = a.Flight.Holding.TargetHoldAlt
+	}
+
+	// --- 3. SUB-PHASE TRACKING GATE (INBOUND TO FIX) ---
+	if !ac.Flight.Holding.ArrivedAtHoldFix {
+		distToFix := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, hold.Lat, hold.Lon)
+
+		if distToFix > 0.5 {
+			heading := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, hold.Lat, hold.Lon)
+			applySmoothTurnHeading(ac, heading, 3.0, deltaTimeSeconds)
+			holdSpeed := e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Approach)
+			ac.Flight.GroundSpeed = holdSpeed
+			distStepNM := (holdSpeed / 3600.0) * deltaTimeSeconds
+			nextLat, nextLon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, distStepNM)
+			ac.Flight.Position.Lat = nextLat
+			ac.Flight.Position.Long = nextLon
+			ac.Flight.TargetHeading = heading
+			e.smoothAltitudeAdjustment(ac, ac.Flight.Holding.TargetHoldAlt, 1500.0, deltaTimeSeconds)
 			return
 		}
-		targetHeading := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, holding.TargetApproachFix.Lat, holding.TargetApproachFix.Lon)
-		applySmoothTurnHeading(ac, targetHeading, 3.0, deltaSeconds)
-		speed := math.Max(180.0, e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Approach))
-		lat, lon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, speed*(deltaSeconds/3600.0))
-		ac.Flight.Position.Lat, ac.Flight.Position.Long = lat, lon
-		ac.Flight.TargetHeading = targetHeading
-		if holding.TargetApproachFix != nil && geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, holding.TargetApproachFix.Lat, holding.TargetApproachFix.Lon) <= 0.5 {
+
+		ac.Flight.Holding.ArrivedAtHoldFix = true
+		ac.Flight.Holding.PatternEntryTime = now
+		util.LogDebugWithLabel(ac.Registration, "arrived at hold fix %s alt: %f, targetAlt: %f, targetHoldAt: %f",
+			ac.Flight.Holding.AssignedHoldIdent, ac.Flight.Position.Altitude,
+			ac.Flight.TargetAltitude, ac.Flight.Holding.TargetHoldAlt)
+	}
+
+	// --- 4. EXIT PHASE LOGIC ---
+	if ac.Flight.Holding.ExitingHold {
+		targetFix := ac.Flight.Holding.TargetApproachFix
+		distToApp := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetFix.Lat, targetFix.Lon)
+		elapsedSinceEntry := now.Sub(ac.Flight.Holding.AssignedHoldTime).Seconds()
+		heading := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetFix.Lat, targetFix.Lon)
+		ac.Flight.TargetHeading = heading
+		ac.Flight.TargetAltitude = ac.Flight.Holding.TargetApproachAlt
+		if distToApp <= 0.5 && elapsedSinceEntry > 10.0 {
 			ac.Flight.Phase.PositionComplete = true
 			ac.Flight.Holding = nil
+			e.transitionToPhase(ac, flightphase.Approach, 0, 0)
+			return
+		}
+
+		applySmoothTurnHeading(ac, heading, 3.0, deltaTimeSeconds)
+		holdSpeed := e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Approach)
+		if holdSpeed < 180.0 {
+			holdSpeed = 180.0
+		}
+		ac.Flight.GroundSpeed = holdSpeed
+		distStepNM := (holdSpeed / 3600.0) * deltaTimeSeconds
+		nextLat, nextLon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, distStepNM)
+		ac.Flight.Position.Lat = nextLat
+		ac.Flight.Position.Long = nextLon
+
+		if ac.Flight.Holding.TargetApproachAlt > 0 {
+			e.smoothAltitudeAdjustment(ac, ac.Flight.Holding.TargetApproachAlt, 1500.0, deltaTimeSeconds)
 		}
 		return
 	}
 
-	inboundCourse := 0.0
+	// --- 5. RACETRACK MOVEMENT ---
+	elapsed := now.Sub(ac.Flight.Holding.PatternEntryTime).Seconds()
+
+	var inboundCourse float64
 	if rwy != nil {
 		inboundCourse = geometry.CalculateBearing(hold.Lat, hold.Lon, rwy.Lat, rwy.Lon)
+	} else if ac.Flight.AssignedRunway != nil {
+		inboundCourse = geometry.CalculateBearing(hold.Lat, hold.Lon, ac.Flight.AssignedRunway.Lat, ac.Flight.AssignedRunway.Lon)
+	} else {
+		inboundCourse = geometry.CalculateBearing(hold.Lat, hold.Lon, ac.Flight.Position.Lat, ac.Flight.Position.Long)
 	}
+	inboundCourse = geometry.NormalizeHeading(inboundCourse)
 	outboundCourse := geometry.NormalizeHeading(inboundCourse + 180.0)
-	targetHeading := outboundCourse
-	elapsed := now.Sub(holding.PatternEntryTime).Seconds()
-	cycleTime := 240.0
+
+	holdSpeed := e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Approach)
+	ac.Flight.GroundSpeed = holdSpeed
+
+	legSeconds := 60.0
+	turnSeconds := 60.0 // 180 degrees at a standard rate 3 deg/sec takes exactly 60 seconds
+	cycleTime := (2 * legSeconds) + (2 * turnSeconds)
+
 	t := math.Mod(elapsed, cycleTime)
-	if t >= 60.0 && t < 120.0 {
+	var targetHeading float64
+
+	// Use time-slicing purely to determine the instantaneous TARGET track heading
+	if t < legSeconds {
+		// Outbound straight leg
+		targetHeading = outboundCourse
+	} else if t < legSeconds+turnSeconds {
+		// Outbound turn to inbound course (Standard Right-Hand Turn)
+		//tt := (t - legSeconds) / turnSeconds
+		//targetHeading = geometry.NormalizeHeading(outboundCourse + (180.0 * tt))
 		targetHeading = geometry.NormalizeHeading(outboundCourse + 180.0)
-	} else if t >= 120.0 && t < 180.0 {
+	} else if t < (legSeconds + turnSeconds + legSeconds) {
+		// Inbound straight leg
 		targetHeading = inboundCourse
-	} else if t >= 180.0 {
+	} else {
+		// Inbound turn back to outbound course (Standard Right-Hand Turn back to fix)
+		//tt := (t - (legSeconds + turnSeconds + legSeconds)) / turnSeconds
+		//targetHeading = geometry.NormalizeHeading(inboundCourse + (180.0 * tt))
 		targetHeading = geometry.NormalizeHeading(inboundCourse + 180.0)
 	}
-	applySmoothTurnHeading(ac, targetHeading, 3.0, deltaSeconds)
+
+	// 1. Update the aircraft's actual current heading smoothly toward the target heading
+	applySmoothTurnHeading(ac, targetHeading, 3.0, deltaTimeSeconds)
+
+	// 2. Project spatial position incrementally from CURRENT position along ACTUAL current heading
+	distanceMovedThisTick := (holdSpeed / 3600.0) * deltaTimeSeconds
+	posLat, posLon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, distanceMovedThisTick)
+
+	ac.Flight.Position.Lat = posLat
+	ac.Flight.Position.Long = posLon
 	ac.Flight.TargetHeading = targetHeading
-	speed := e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Approach)
-	lat, lon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, speed*(deltaSeconds/3600.0))
-	ac.Flight.Position.Lat, ac.Flight.Position.Long = lat, lon
+
+	// Execute steady climb/descent matching the stack layer limits while executing the racetrack curves
+	e.smoothAltitudeAdjustment(ac, ac.Flight.Holding.TargetHoldAlt, 300.0, deltaTimeSeconds)
 }
 
-func (e *D9TrafficEngine) manageHoldingReleases(relevantICAOs []string) {
-	for _, icao := range relevantICAOs {
+func (e *D9TrafficEngine) manageHoldingReleases(relevantIcaos []string) {
+
+	for _, icao := range relevantIcaos {
 		airport := e.AtcService.GetAirportByICAO(icao)
-		if airport == nil {
+		if airport == nil || len(airport.Runways) == 0 {
 			continue
 		}
+
 		for _, rwy := range airport.Runways {
 			if rwy == nil {
 				continue
 			}
+
+			released := 0
+
+			// Gather all aircraft currently holding for this runway asset
 			var candidates []*atc.Aircraft
 			for _, ac := range e.ActiveAircraft {
-				if ac == nil || ac.Flight.Holding == nil || flightphase.FlightPhase(ac.Flight.Phase.Current) != flightphase.Holding {
+				if ac == nil || ac.Flight.Holding == nil {
 					continue
 				}
-				if ac.Flight.Destination == icao && ac.Flight.AssignedRunway != nil && ac.Flight.AssignedRunway.Name == rwy.Name && ac.Flight.Holding.ArrivedAtHoldFix && !ac.Flight.Holding.ExitingHold {
-					elapsed := e.AtcService.GetCurrentZuluTime().Sub(ac.Flight.Holding.PatternEntryTime).Seconds()
-					if elapsed >= 60.0 {
+
+				// The aircraft must have arrived at the fix and cannot already be exiting
+				if flightphase.FlightPhase(ac.Flight.Phase.Current) == flightphase.Holding &&
+					ac.Flight.Holding.AssignedHoldIdent != "" && ac.Flight.Holding.ArrivedAtHoldFix &&
+					!ac.Flight.Holding.ExitingHold {
+					if ac.Flight.Destination == icao && ac.Flight.AssignedRunway.Name == rwy.Name {
+
+						// --- THE GUARD STEP ---
+						// Ensure they fly the racetrack for at least 60 seconds before becoming eligible for release
+						elapsed := e.AtcService.GetCurrentZuluTime().Sub(ac.Flight.Holding.PatternEntryTime).Seconds()
+						if elapsed < 60.0 {
+							continue
+						}
+
+						// If the localizer/approach corridor is too busy, remain in hold
+						approachCount, _, _ := e.getArrivalSaturationStats(ac, airport)
+						if (approachCount + released) > MAX_APPROACH_ON_APPROACH {
+							continue
+						}
+
 						candidates = append(candidates, ac)
 					}
 				}
 			}
+
 			if len(candidates) == 0 {
 				continue
 			}
+
+			// sort by the longest in an assigned hold
 			sort.Slice(candidates, func(i, j int) bool {
 				return candidates[i].Flight.Holding.AssignedHoldTime.Before(candidates[j].Flight.Holding.AssignedHoldTime)
 			})
-			released := candidates[0]
-			releasedHold := e.AtcService.GetHoldByIdent(released.Flight.Holding.AssignedHoldIdent)
 
-			released.Flight.Holding.AssignedHoldIdent = ""
-			released.Flight.Holding.ExitingHold = true
+			// Release the longest waiting aircraft
+			releasedAc := candidates[0]
+			releasedHoldIdent := releasedAc.Flight.Holding.AssignedHoldIdent
+			releasedHold := e.AtcService.GetHoldByIdent(releasedHoldIdent)
+
+			releasedAc.Flight.Holding.AssignedHoldIdent = ""
+			releasedAc.Flight.Holding.ExitingHold = true
+
+			// Recalculate stack vertical positions for the remaining holding aircraft
 			if releasedHold != nil {
+				util.LogDebugWithLabel(releasedAc.Registration, "released from hold fix %s", releasedHold.Ident)
 				e.reassignHoldStack(releasedHold)
 			}
+			released++
 		}
 	}
 }
 
 func (e *D9TrafficEngine) updateGoAroundPosition(ac *atc.Aircraft, airport *atc.Airport) {
-	if ac == nil || airport == nil {
-		return
-	}
-	e.AtcService.AssignHold(ac, airport.ICAO, false)
-	if ac.Flight.Holding != nil && ac.Flight.Holding.AssignedHoldIdent != "" {
-		e.transitionToPhase(ac, flightphase.Holding, 0, 0)
-		return
-	}
+
+	positionComplete := false
 
 	now := e.AtcService.GetCurrentZuluTime()
-	deltaSeconds := getLastUpdateDeltaTimeSec(ac, now)
+
+	deltaTimeSeconds := getLastUpdateDeltaTimeSec(ac, now)
 	ac.Flight.Phase.LastUpdateTime = now
-	if ac.Flight.AssignedRunway == nil {
-		return
+
+	e.AtcService.AssignHold(ac, airport.ICAO, false)
+	if ac.Flight.Holding.AssignedHoldIdent != "" {
+		e.transitionToPhase(ac, flightphase.Holding, 0, 0)
+		e.updateHoldingPosition(ac, e.AirportConfig[airport.ICAO].Arrival)
 	}
-	targetHeading := geometry.NormalizeHeading(ac.Flight.AssignedRunway.Heading)
-	applySmoothTurnHeading(ac, targetHeading, 1.5, deltaSeconds)
-	distance := 150.0 * (deltaSeconds / 3600.0)
-	lat, lon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, distance)
-	ac.Flight.Position.Lat, ac.Flight.Position.Long = lat, lon
+
+	// Resolve target anchors from the holding/exit structure
 	targetAlt := atc.GetElevationAdjustedAltitude(constants.DefaultClimbExitDepartureEntryAltFt, airport, ac.Flight.AssignedRunway, 500.0)
-	e.smoothAltitudeAdjustment(ac, targetAlt, 1500.0, deltaSeconds)
-	ac.Flight.TargetHeading = targetHeading
+
+	rwy := ac.Flight.AssignedRunway
+
+	projectHeading := geometry.NormalizeHeading(rwy.Heading + 180.0)
+	baseLat, baseLon := geometry.Project(airport.Lat, airport.Lon, projectHeading, constants.DefaultArrivalExitApproachEntryNM)
+
+	// 1. Calculate all three potential physical displacements (90° Left, 90° Right, and 180°)
+	lat90L, lon90L := geometry.Project(baseLat, baseLon, geometry.NormalizeHeading(projectHeading-90.0), 3.0)
+	lat90R, lon90R := geometry.Project(baseLat, baseLon, geometry.NormalizeHeading(projectHeading+90.0), 3.0)
+
+	// 2. Fetch aircraft positions and compute distance vectors
+	acLat := ac.Flight.Position.Lat
+	acLon := ac.Flight.Position.Long
+
+	dist90L := geometry.DistNM(acLat, acLon, lat90L, lon90L)
+	dist90R := geometry.DistNM(acLat, acLon, lat90R, lon90R)
+
+	// 3. Find the absolute closest point among the choices
+	var targetLat, targetLon float64
+	if dist90L < dist90R {
+		targetLat, targetLon = lat90L, lon90L
+	} else {
+		targetLat, targetLon = lat90R, lon90R
+	}
+
+	targetFix := &atc.Fix{Lat: targetLat, Lon: targetLon}
+
+	// --- 1. DETERMINE HEADING & LATERAL TARGET ---
+	var targetHeading float64
+	// Use 3,000 feet above airfield elevation as the safe baseline altitude to turn out of the initial climb
+	safeTurnAlt := (math.Ceil(airport.Elevation+3000.0) / 500.0) * 500.0
+
+	if ac.Flight.Position.Altitude < safeTurnAlt {
+		// Sub-phase A: Fly straight out on standard missed approach heading for initial separation climb
+		targetHeading = geometry.NormalizeHeading(rwy.Heading + 10.0)
+	} else {
+		// Sub-phase B: Safe altitude achieved, turn direct toward the recovery transition gate fix
+		targetHeading = geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetFix.Lat, targetFix.Lon)
+
+		// Check if we have physically arrived back at the approach gate fix
+		distToFix := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetFix.Lat, targetFix.Lon)
+		if distToFix <= 0.5 {
+			// Loop complete! Set the flag so updateActiveAircraft hands off to Arrival on the next tick
+			positionComplete = true
+		}
+	}
+
+	// --- 2. LATERAL STEP PERFORMANCE ---
+	applySmoothTurnHeading(ac, targetHeading, 1.5, deltaTimeSeconds)
+	const missedApproachKts = 150.0
+	deltaDistNM := (missedApproachKts / 3600.0) * deltaTimeSeconds
+	newLat, newLon := geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, deltaDistNM)
+	ac.Flight.Position.Lat = newLat
+	ac.Flight.Position.Long = newLon
+
+	// --- 3. VERTICAL STEP PERFORMANCE ---
+	const climbRateFPM = 1500.0
+	if ac.Flight.Position.Altitude < targetAlt {
+		climbAmount := (climbRateFPM / 60.0) * deltaTimeSeconds
+		ac.Flight.Position.Altitude = math.Min(targetAlt, ac.Flight.Position.Altitude+climbAmount)
+	} else if ac.Flight.Position.Altitude > targetAlt {
+		// If they ended up higher than the approach constraint profile, drift down gently
+		descendAmount := (1000.0 / 60.0) * deltaTimeSeconds
+		ac.Flight.Position.Altitude = math.Max(targetAlt, ac.Flight.Position.Altitude-descendAmount)
+	}
+
+	ac.Flight.Phase.PositionComplete = positionComplete
 	ac.Flight.TargetAltitude = targetAlt
+	ac.Flight.TargetHeading = targetHeading
 }
 
+func (e *D9TrafficEngine) updateCruisePosition(ac *atc.Aircraft) {
+	currSimZTime := e.AtcService.GetCurrentZuluTime()
+
+	deltaTimeSec := getLastUpdateDeltaTimeSec(ac, currSimZTime)
+
+	// Advance the frame tick marker
+	ac.Flight.Phase.LastUpdateTime = currSimZTime
+
+	originAp := e.AtcService.Airports[ac.Flight.Schedule.IcaoOrigin]
+	destAp := e.AtcService.Airports[ac.Flight.Schedule.IcaoDest]
+
+	var startPos atc.Position
+	startAlt := atc.GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), originAp)
+
+	// 2. Identify Cruise Entry Anchor (SID Exit Fix or Origin Center)
+	if sid := ac.Flight.AssignedSID; sid != nil && sid.Exit.Fix.Lat != 0 {
+		startPos = atc.Position{Lat: sid.Exit.Fix.Lat, Long: sid.Exit.Fix.Lon}
+		if sid.Exit.ConstraintAlt > 0 {
+			startAlt = float64(sid.Exit.ConstraintAlt)
+		} else if sid.Entry.Fix != nil && sid.Entry.Fix.Lat != 0 {
+			var entryAlt float64
+			if sid.Entry.ConstraintAlt > 0 {
+				entryAlt = float64(sid.Entry.ConstraintAlt)
+			} else {
+				entryAlt = (math.Ceil(originAp.Elevation+constants.DefaultClimbExitDepartureEntryAltFt) / 500.0) * 500.0
+			}
+			distNM := geometry.DistNM(sid.Entry.Fix.Lat, sid.Entry.Fix.Lon, sid.Exit.Fix.Lat, sid.Exit.Fix.Lon)
+			startAlt = entryAlt + ((distNM / constants.DefaultClimbRateNMPerFL) * float64(constants.FeetPerFL))
+		} else {
+			startAlt = atc.GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), originAp)
+		}
+	} else {
+		bearing := geometry.CalculateBearing(originAp.Lat, originAp.Lon, destAp.Lat, destAp.Lon)
+		startLat, startLon := geometry.Project(originAp.Lat, originAp.Lon, bearing, constants.DefaultDepartureExitCruiseEntryNM)
+		startPos = atc.Position{Lat: startLat, Long: startLon}
+	}
+
+	// 3. Identify Cruise Exit Anchor (STAR Entry Fix or Destination Center)
+	var targetPos atc.Position
+	targetAlt := atc.GetMinSafeAltitude(float64(constants.DefaultCruiseExitArrivalEntryAltFt), destAp)
+
+	if star := ac.Flight.AssignedSTAR; star != nil && star.Entry.Fix.Lat != 0 {
+		targetPos = atc.Position{Lat: star.Entry.Fix.Lat, Long: star.Entry.Fix.Lon}
+		if star.Entry.ConstraintAlt > 0 {
+			targetAlt = float64(star.Entry.ConstraintAlt)
+		} else if star.Exit.Fix != nil && star.Exit.Fix.Lat != 0 {
+			var exitAlt float64
+			if star.Exit.ConstraintAlt > 0 {
+				exitAlt = float64(star.Exit.ConstraintAlt)
+			} else {
+				exitAlt = float64(constants.DefaultArrivalExitApproachEntryAltFt)
+			}
+			distNM := geometry.DistNM(star.Entry.Fix.Lat, star.Entry.Fix.Lon, star.Exit.Fix.Lat, star.Exit.Fix.Lon)
+			targetAlt = exitAlt + ((distNM / constants.DefaultDescentRateNMPerFL) * float64(constants.FeetPerFL))
+		} else {
+			targetAlt = atc.GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), destAp)
+		}
+	} else {
+		bearing := geometry.CalculateBearing(originAp.Lat, originAp.Lon, destAp.Lat, destAp.Lon)
+		reverseBearing := geometry.NormalizeHeading(bearing + 180.0)
+		startLat, startLon := geometry.Project(destAp.Lat, destAp.Lon, reverseBearing, constants.DefaultCruiseExitArrivalEntryNM)
+		targetPos = atc.Position{Lat: startLat, Long: startLon}
+	}
+
+	// --- SECTION 4: POSITION ANCHORING ---
+
+	// Defensively process mid-air spawn overrides if position coordinates aren't caught yet
+	if ac.Flight.Position.Lat == 0 && ac.Flight.Position.Long == 0 {
+		util.LogErrWithLabel(ac.Registration, "position not initialised - utilizing anchor fallback")
+		ac.Flight.Position.Lat = startPos.Lat
+		ac.Flight.Position.Long = startPos.Long
+
+		// If the position was broken, the altitude is likely 0 or broken too.
+		// Initialize it to the calculated Cruise Entry constraint altitude.
+		if ac.Flight.Position.Altitude == 0 {
+			ac.Flight.Position.Altitude = startAlt
+		}
+	}
+
+	if ac.Flight.Phase.InitialAltitude == 0 {
+		ac.Flight.Phase.InitialAltitude = ac.Flight.Position.Altitude
+	}
+
+	speedKts := e.getPhaseGroundSpeedKts(ac.SizeClass, flightphase.Cruise)
+	ac.Flight.GroundSpeed = speedKts
+	distanceMovedThisTick := speedKts * (deltaTimeSec / 3600.0)
+
+	// Calculate raw distance to the target position
+	distToTarget := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetPos.Lat, targetPos.Long)
+
+	// Verify if we've already flown past the target fix.
+	bearingToTarget := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetPos.Lat, targetPos.Long)
+	bearingToDest := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, destAp.Lat, destAp.Lon)
+
+	if math.Abs(geometry.NormalizeHeading(bearingToTarget-bearingToDest)) > 90.0 || distToTarget <= 0.1 {
+		targetPos = atc.Position{Lat: destAp.Lat, Long: destAp.Lon}
+		distToTarget = geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetPos.Lat, targetPos.Long)
+	}
+
+	// Update Lat/Long Coordinates along the tracking path
+	var targetHeading float64
+	if distToTarget > distanceMovedThisTick {
+		targetHeading = geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetPos.Lat, targetPos.Long)
+		applySmoothTurnHeading(ac, targetHeading, 1.5, deltaTimeSec)
+		ac.Flight.Position.Lat, ac.Flight.Position.Long = geometry.Project(ac.Flight.Position.Lat, ac.Flight.Position.Long, ac.Flight.Position.Heading, distanceMovedThisTick)
+	} else {
+		targetHeading = geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetPos.Lat, targetPos.Long)
+		applySmoothTurnHeading(ac, targetHeading, 1.5, deltaTimeSec)
+		ac.Flight.Position.Lat = targetPos.Lat
+		ac.Flight.Position.Long = targetPos.Long
+	}
+
+	// Recalculate live tracking distance after position update step
+	distToTarget = geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetPos.Lat, targetPos.Long)
+
+	// set estimated next transition once at beginning of new phase
+	//if ac.Flight.Phase.Previous != ac.Flight.Phase.Current {
+	ac.Flight.Phase.EstimatedNextTransition = e.AtcService.GetCurrentZuluTime().Add(
+		geometry.CalculateKinematicDuration(distToTarget, speedKts),
+	)
+
+	// 5. Dynamic Spatial Vertical Profile
+	cruiseAlt := float64(ac.Flight.CruiseAlt)
+	if cruiseAlt < atc.GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), destAp) {
+		cruiseAlt = atc.GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), destAp)
+		util.LogErrWithLabel(ac.Registration, "cruise altitude is set to %d - too low for local terrain, resetting to %d", ac.Flight.CruiseAlt, int(cruiseAlt))
+	}
+
+	altitudeToLose := cruiseAlt - targetAlt
+
+	var requiredDescentDist float64
+	vrateAbs := math.Abs(e.getPhaseVerticalRateFpm(ac.SizeClass, flightphase.Approach))
+	if vrateAbs > 0 {
+		timeMin := altitudeToLose / vrateAbs
+		requiredDescentDist = speedKts * (timeMin / 60.0)
+	} else {
+		requiredDescentDist = (altitudeToLose / float64(constants.FeetPerFL)) * constants.DefaultDescentRateNMPerFL
+	}
+
+	calculatedAlt := ac.Flight.Position.Altitude
+	inDescent := false
+	descentProgress := 0.0
+
+	if distToTarget <= requiredDescentDist && altitudeToLose > 0 {
+		// --- TRACKING PHASE: DESCENT (Post-TOD spatial calculation) ---
+		inDescent = true
+		descentProgress = 1.0
+		if requiredDescentDist > 0 {
+			descentProgress = 1.0 - (distToTarget / requiredDescentDist)
+		}
+
+		// Calculate the ideal altitude for this specific point on the descent slope
+		idealAlt := cruiseAlt - (math.Max(0, descentProgress) * altitudeToLose)
+		intendedAlt := math.Min(idealAlt, cruiseAlt)
+
+		util.LogDebugWithLabel(ac.Registration, "DistToTarget: %0.2f NM | RequiredDescentDist: %0.2f NM | Progress: %0.2f%% | CurrentAlt: %0.2f | IntendedAlt: %0.2f",
+			distToTarget, requiredDescentDist, descentProgress*100, ac.Flight.Position.Altitude, intendedAlt)
+
+		vrateDescent := e.getPhaseVerticalRateFpm(ac.SizeClass, flightphase.Arrival) // use arrival descent
+
+		if vrateDescent == 0 {
+			calculatedAlt = intendedAlt
+		} else {
+			allowedDeltaAlt := vrateDescent * (deltaTimeSec / 60.0)
+			if ac.Flight.Position.Altitude > intendedAlt {
+				calculatedAlt = math.Max(intendedAlt, ac.Flight.Position.Altitude+allowedDeltaAlt) // allowedDeltaAlt is negative
+			} else {
+				calculatedAlt = intendedAlt
+			}
+		}
+
+		util.LogDebugWithLabel(ac.Registration, "Spatial Cruise Descent: distance to target %0.2f NM, required descent dist %0.2f NM, calculated altitude %0.2f",
+			distToTarget, requiredDescentDist, calculatedAlt)
+
+		if ac.Flight.AssignedSTAR == nil && !ac.Flight.Vectoring {
+			ac.Flight.Vectoring = true
+		}
+		ac.Flight.TargetAltitude = targetAlt
+	} else {
+		// If the plane is below cruise altitude, climb at a stable performance rate.
+		if ac.Flight.Position.Altitude < cruiseAlt {
+			vrateClimb := e.getPhaseVerticalRateFpm(ac.SizeClass, flightphase.Climbout)
+
+			if vrateClimb <= 0 {
+				vrateClimb = 1500.0 // Safe fallback climb rate
+			}
+
+			allowedDeltaAlt := vrateClimb * (deltaTimeSec / 60.0)
+			calculatedAlt = math.Min(cruiseAlt, ac.Flight.Position.Altitude+allowedDeltaAlt)
+
+			util.LogDebugWithLabel(ac.Registration, "Performance Cruise Climb: current alt %0.2f climbing to %0.2f (%0.0f FPM)",
+				ac.Flight.Position.Altitude, cruiseAlt, vrateClimb)
+		} else {
+			// We are at or above cruise altitude, lock it in
+			calculatedAlt = cruiseAlt
+			util.LogDebugWithLabel(ac.Registration, "Spatial Cruise Level: maintaining cruise altitude %0.2f", calculatedAlt)
+		}
+		ac.Flight.TargetAltitude = cruiseAlt
+	}
+
+	ac.Flight.Position.Altitude = calculatedAlt
+
+	// =========================================================================
+	// 6. Evaluate Position-Based Transition Triggers
+	// =========================================================================
+
+	var arrivalEntryGateNM float64 = constants.DefaultArrivalEntryFromDestNM // Default fallback boundary ring
+	origAirport := e.AtcService.GetAirportByICAO(ac.Flight.Schedule.IcaoOrigin)
+	distToDestAirfield := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, destAp.Lat, destAp.Lon)
+
+	if star := ac.Flight.AssignedSTAR; star != nil && star.Entry.Fix.Lat != 0 {
+		// 1. Primary: Trust the explicit assigned STAR's entry fix position
+		arrivalEntryGateNM = geometry.DistNM(destAp.Lat, destAp.Lon, star.Entry.Fix.Lat, star.Entry.Fix.Lon)
+	} else if peekStar := e.AtcService.GetMatchingSTAR(destAp, ac.Flight.AssignedRunway, origAirport); peekStar != nil && peekStar.Entry.Fix.Lat != 0 {
+		// 2. Secondary Fallback: Use the route-matched peek strategy
+		peekDist := geometry.DistNM(destAp.Lat, destAp.Lon, peekStar.Entry.Fix.Lat, peekStar.Entry.Fix.Lon)
+		// GUARD: Trigger the fallback ONLY if the peeked fix
+		// is further out than 120 NM AND takes up more than 75% of the remaining trip.
+		if peekDist > 120.0 && peekDist > (distToDestAirfield*0.75) {
+			util.LogDebugWithLabel(ac.Registration, "[GATE-HINT] Filtered bloated macro-fix %s (%0.1f NM). Using standard terminal boundary.", peekStar.Name, peekDist)
+			arrivalEntryGateNM = constants.DefaultArrivalEntryFromDestNM
+		} else {
+			arrivalEntryGateNM = peekDist
+		}
+	}
+
+	// Direct, absolute safety floor constraint
+	if arrivalEntryGateNM < 30.0 {
+		arrivalEntryGateNM = 30.0
+	}
+
+	// --- FIX: Always verify progress against the unified arrivalEntryGateNM threshold ---
+	if distToDestAirfield <= arrivalEntryGateNM {
+		ac.Flight.Phase.PositionComplete = true
+		ac.Flight.Phase.LastUpdateTime = e.AtcService.GetCurrentZuluTime()
+		ac.Flight.TargetDistance = distToTarget
+		ac.Flight.Phase.Current = flightphase.Arrival.Index()
+		ac.Flight.Phase.Previous = flightphase.Cruise.Index()
+
+		util.LogWithLabel(ac.Registration,
+			"position-driven: cruise transition boundary breached (distToDest=%0.2fNM, Active Gate Threshold=%0.2fNM). Handoff to Arrival sector initiated.",
+			distToDestAirfield, arrivalEntryGateNM)
+
+		return
+	}
+
+	// 7. Dynamic Radio Phrase Communications Trigger for TOD crossing points
+	if inDescent && !ac.Flight.ClearedTOD && descentProgress < 0.05 {
+		ac.Flight.ClearedTOD = true
+		util.LogWithLabel(ac.Registration, "TOD reached at %0.2f NM from target - beginning descent from cruise altitude of %0.2f to target entry altitude of %0.2f over the next %0.2f NM",
+			distToTarget, cruiseAlt, targetAlt, requiredDescentDist)
+		e.triggerPhrase(ac)
+	}
+
+	ac.Flight.TargetHeading = targetHeading
+	ac.Flight.TargetDistance = distToTarget
+
+}
+
+func (e *D9TrafficEngine) triggerPhrase(ac *atc.Aircraft) {
+	v := deepcopy.Copy(ac)
+	if acSnap, ok := v.(*atc.Aircraft); ok {
+		util.GoSafe(func() {
+			acSnap.Flight.Comms.Controller = e.AtcService.AssignController(acSnap)
+			if acSnap.Flight.Comms.Controller != nil {
+				e.AtcService.Transmit(e.AtcService.UserState, acSnap)
+			}
+		})
+	} else {
+		util.LogWarnWithLabel(ac.Registration, "failed to deepcopy aircraft snapshot; skipping phrase generation")
+	}
+}
+
+func (e *D9TrafficEngine) endFlight(ac *atc.Aircraft) {
+	delete(e.ActiveAircraft, getActiveAircraftKey(ac))
+	if ac.Flight.AssignedParkingSpot != nil {
+		e.releaseParking(ac.Flight.Destination, ac.Flight.AssignedParkingSpot)
+	}
+}
+
+// reassignHoldStack re-computes stack altitudes for all active aircraft assigned to the given hold.
+// First aircraft assigned to hold receives hold.MinAlt, each subsequent aircraft is +1000ft above.
 func (e *D9TrafficEngine) reassignHoldStack(h *atc.Hold) {
 	if h == nil {
 		return
 	}
 	var stack []*atc.Aircraft
 	for _, ac := range e.ActiveAircraft {
-		if ac.Flight.Holding != nil && ac.Flight.Holding.AssignedHoldIdent == h.Ident+"_"+h.Region {
+		if flightphase.FlightPhase(ac.Flight.Phase.Current) == flightphase.Holding &&
+			ac.Flight.Holding != nil && !ac.Flight.Holding.ExitingHold &&
+			ac.Flight.Holding.AssignedHoldIdent == h.Ident+"_"+h.Region {
 			stack = append(stack, ac)
 		}
 	}
+	if len(stack) == 0 {
+		return
+	}
+
+	// Sort by the time they were assigned the hold
 	sort.Slice(stack, func(i, j int) bool {
 		return stack[i].Flight.Holding.AssignedHoldTime.Before(stack[j].Flight.Holding.AssignedHoldTime)
 	})
+
 	for i, ac := range stack {
-		ac.Flight.Holding.TargetHoldAlt = float64(h.MinAlt + i*1000)
+		tgtAlt := float64(h.MinAlt + (i * 1000))
+		ac.Flight.TargetAltitude = tgtAlt
+		if ac.Flight.Holding.TargetHoldAlt != tgtAlt {
+			e.triggerPhrase(ac)
+		}
+		ac.Flight.Holding.TargetHoldAlt = tgtAlt
 	}
 }
 
 func (e *D9TrafficEngine) findAvailableParking(airport *atc.Airport, reqClass string, airlineICAO string) *atc.ParkingSpot {
+
 	for pass := 0; pass < 2; pass++ {
 		var candidates []*atc.ParkingSpot
+
 		for _, spot := range airport.Parking {
-			key := fmt.Sprintf("%s_%s", airport.ICAO, spot.Name)
+
+			// 1. Physical constraint
 			if spot.WidthClass < reqClass {
 				continue
 			}
+
+			// 2. Occupancy check
+			key := fmt.Sprintf("%s_%s", airport.ICAO, spot.Name)
 			if _, occupied := e.OccupiedParking[key]; occupied {
 				continue
 			}
-			if pass == 0 && airlineICAO != "" && !strings.Contains(spot.AirlineCodes, airlineICAO) {
+
+			// 3. User proximity check
+			if e.AtcService.UserState.NearestAirport.ICAO == airport.ICAO &&
+				e.AtcService.UserState.AssignedParking.Name == spot.Name {
 				continue
 			}
+
+			// 4. Airline Preference (Pass 0 only)
+			if pass == 0 && airlineICAO != "" {
+				if !strings.Contains(spot.AirlineCodes, airlineICAO) {
+					continue
+				}
+			}
+
 			candidates = append(candidates, spot)
 		}
+
+		// 5. Randomized selection from the candidate pool
 		if len(candidates) > 0 {
+			// In rand/v2, we use N(len) for a type-safe integer range
 			return candidates[rand.N(len(candidates))]
 		}
 	}
+
 	return nil
 }
 
 func (e *D9TrafficEngine) releaseParking(icao string, spot *atc.ParkingSpot) {
-	if spot == nil {
-		return
-	}
 	spot.IsOccupied = false
-	delete(e.OccupiedParking, fmt.Sprintf("%s_%s", icao, spot.Name))
+	key := fmt.Sprintf("%s_%s", icao, spot.Name)
+	delete(e.OccupiedParking, key)
+	util.LogWithLabel("D9TRAFFIC", "Parking spot %s at %s is now vacant.", spot.Name, icao)
 }
 
 func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 	weather := e.AtcService.GetWeatherState()
 
-	// Identify the primary active runway orientation from wind.
+	// 1. Identify the primary active runway orientation via wind utility score
 	var primaryRwy *atc.Runway
 	highestScore := -1000.0
+
 	for _, rwy := range ap.Runways {
 		score := e.getRunwayUtilityScore(rwy, weather.Wind.Direction, weather.Wind.Speed)
 		if score > highestScore {
@@ -1578,20 +2100,23 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 			primaryRwy = rwy
 		}
 	}
+
 	if primaryRwy == nil {
 		util.LogErrWithLabel("D9TRAFFIC", "unable to determine active runway for airport %s", ap.ICAO)
 		return
 	}
 
-	// Only runways in the primary wind orientation may be allocated.
+	// 2. Filter all viable runways matching the active magnetic orientation group
 	activeOrientation := int(math.Round(primaryRwy.Heading / 10.0))
 	viable := e.getViableRunways(ap)
 	orientations := e.groupRunwaysByOrientation(viable)
+
 	candidates, exists := orientations[activeOrientation]
 	if !exists || len(candidates) == 0 {
 		candidates = []*atc.Runway{primaryRwy}
 	}
 
+	// Single runway airport or single viable runway in this flow
 	if len(candidates) == 1 {
 		e.AirportConfig[ap.ICAO] = ActiveRunwaySet{
 			Arrival:       candidates[0],
@@ -1602,20 +2127,18 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 		return
 	}
 
+	// 3. Score and select the best Departure and Arrival runways independently
 	bestDeparture := e.selectBestDepartureRunway(ap, candidates, weather)
 	bestArrival := e.selectBestArrivalRunway(ap, candidates, weather)
-	if bestDeparture == nil {
-		bestDeparture = primaryRwy
-	}
-	if bestArrival == nil {
-		bestArrival = primaryRwy
-	}
 
-	// If both roles select the same runway, allocate a distinct parallel runway.
+	// 4. De-conflict parallel operations if both roles selected the same runway
 	if bestDeparture.Name == bestArrival.Name && len(candidates) >= 2 {
+		// Find alternative for arrival or departure depending on SID/STAR counts
 		if len(bestDeparture.SIDs) >= len(bestArrival.STARs) {
+			// Keep Departure, pick next best Arrival candidate
 			bestArrival = e.selectSecondaryRunway(ap, candidates, bestDeparture, false)
 		} else {
+			// Keep Arrival, pick next best Departure candidate
 			bestDeparture = e.selectSecondaryRunway(ap, candidates, bestArrival, true)
 		}
 	}
@@ -1631,113 +2154,183 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 		ap.ICAO, bestArrival.Name, len(bestArrival.STARs), bestDeparture.Name, len(bestDeparture.SIDs))
 }
 
+// getRunwayLock attempts to acquire a lock on the runway for the given aircraft.
+// returns true if the lock was successfully acquired, or false if the runway is already locked by another aircraft, including the user.
+// If the runway is currently locked by the same aircraft, it will return true to allow them to maintain their lock.
+// If the runway is currently unlocked, it will be locked for the requesting aircraft with the current timestamp.
 func (e *D9TrafficEngine) getRunwayLock(ap *atc.Airport, rwy *atc.Runway, ac *atc.Aircraft) bool {
-	if ap == nil || rwy == nil || ac == nil {
+
+	if rwy == nil {
+		util.LogWarnWithLabel(ac.Registration, "getRunwayLock called with nil runway at %s", ap.ICAO)
 		return false
 	}
-	key := normalizeRunwayKey(ap.ICAO, rwy)
+
+	rwyLockKey := normalizeRunwayKey(ap.ICAO, rwy)
+
 	if e.AtcService.UserHasRunwayClearance(rwy) {
 		if ac.Flight.Phase.Class == flightclass.Departing {
-			e.addToQueue(key, ac.Registration)
+			e.addToQueue(rwyLockKey, ac.Registration)
 		}
 		return false
 	}
-	lock, exists := e.RunwayLocks[key]
-	if exists && lock.OccupiedBy != nil {
+
+	lock, locked := e.RunwayLocks[rwyLockKey]
+	if locked {
 		if lock.OccupiedBy.Registration == ac.Registration {
-			return true
+			return true // Already locked by this aircraft
 		}
 		if lock.OccupiedSince.Add(RUNWAY_LOCK_TIMEOUT_SECONDS * time.Second).Before(e.AtcService.GetCurrentZuluTime()) {
-			exists = false
+			// Lock has expired, allow new lock - set to false and fall through to acquire
+			locked = false
+			util.LogWarnWithLabel(ac.Registration, "runway lock for %s at %s has expired, overriding previous lock held by %s", rwy.Name, ap.ICAO, lock.OccupiedBy.Registration)
 		}
 	}
-	if !exists {
-		e.RunwayLocks[key] = &RunwayLock{OccupiedBy: ac, OccupiedSince: e.AtcService.GetCurrentZuluTime()}
-		if ac.Flight.Phase.Class == flightclass.Departing {
-			e.removeFromQueue(key, ac.Registration)
+	if !locked {
+		// acquire lock on runway
+		e.RunwayLocks[rwyLockKey] = &RunwayLock{
+			OccupiedBy:    ac,
+			OccupiedSince: e.AtcService.GetCurrentZuluTime(),
 		}
+		// we got the lock, so no longer queuing for the runway, remove queue entry
+		if ac.Flight.Phase.Class == flightclass.Departing {
+			e.removeFromQueue(rwyLockKey, ac.Registration)
+		}
+		util.LogWithLabel(ac.Registration, "acquired lock on runway %s at %s", rwy.Name, ap.ICAO)
 		return true
 	}
+
+	// did not obtain lock
 	if ac.Flight.Phase.Class == flightclass.Departing {
-		e.addToQueue(key, ac.Registration)
+		e.addToQueue(rwyLockKey, ac.Registration)
 	}
 	return false
 }
 
+// releaseRunwayLock releases the lock on the runway if it is currently held by the given aircraft.
 func (e *D9TrafficEngine) releaseRunwayLock(ap *atc.Airport, rwy *atc.Runway, ac *atc.Aircraft) {
-	if ap == nil || rwy == nil || ac == nil {
-		return
-	}
-	key := normalizeRunwayKey(ap.ICAO, rwy)
-	if lock, ok := e.RunwayLocks[key]; ok && lock.OccupiedBy != nil && lock.OccupiedBy.Registration == ac.Registration {
-		delete(e.RunwayLocks, key)
-	}
-}
-
-func (e *D9TrafficEngine) addToQueue(key, reg string) {
-	if e.RunwayQueues[key] == nil {
-		e.RunwayQueues[key] = make(map[string]time.Time)
-	}
-	if _, exists := e.RunwayQueues[key][reg]; !exists {
-		e.RunwayQueues[key][reg] = time.Now()
+	rwyLockKey := normalizeRunwayKey(ap.ICAO, rwy)
+	lock, lockExists := e.RunwayLocks[rwyLockKey]
+	if lockExists && lock.OccupiedBy.Registration == ac.Registration {
+		delete(e.RunwayLocks, rwyLockKey)
+		util.LogWithLabel(ac.Registration, "released lock on runway %s at %s", rwy.Name, ap.ICAO)
 	}
 }
 
-func (e *D9TrafficEngine) removeFromQueue(key, reg string) {
-	if e.RunwayQueues[key] != nil {
-		delete(e.RunwayQueues[key], reg)
+func (e *D9TrafficEngine) addToQueue(lockKey string, reg string) {
+	if e.RunwayQueues[lockKey] == nil {
+		e.RunwayQueues[lockKey] = make(map[string]time.Time)
+	}
+	// Only add if not already present to preserve the original wait time
+	if _, exists := e.RunwayQueues[lockKey][reg]; !exists {
+		e.RunwayQueues[lockKey][reg] = time.Now()
+		util.LogWithLabel(reg, "queued for runway %s queue length is %d", lockKey, len(e.RunwayQueues[lockKey]))
 	}
 }
 
-func applySmoothTurnHeading(ac *atc.Aircraft, target, rate, dt float64) {
-	change := rate * dt
-	diff := geometry.NormalizeDiffDegrees(target, ac.Flight.Position.Heading)
-	if math.Abs(diff) <= change {
-		ac.Flight.Position.Heading = target
-	} else if diff > 0 {
-		ac.Flight.Position.Heading += change
+func (e *D9TrafficEngine) removeFromQueue(lockKey string, reg string) {
+	if e.RunwayQueues[lockKey] != nil {
+		delete(e.RunwayQueues[lockKey], reg)
+		util.LogWithLabel(reg, "dequeued from runway %s queue length is %d", lockKey, len(e.RunwayQueues[lockKey]))
+	}
+}
+
+// SetLocalizerInterceptHeading handles pure lateral localizer tracking based on geometric points.
+func (e *D9TrafficEngine) SetLocalizerInterceptHeading(ac *atc.Aircraft, rwyLat, rwyLong, rwyHdg float64, dt float64, distToFAFNM float64) {
+
+	var targetHeading, targetLat, targetLong float64
+
+	// Constants for flat-earth coordinate conversions over short distances
+	const nmToDegLat = 1.0 / 60.0
+	cosLat := math.Cos(rwyLat * math.Pi / 180.0)
+
+	// 1. Calculate Point A (7.5 NM out on the reciprocal runway heading)
+	recipHdgRad := (rwyHdg + 180.0) * math.Pi / 180.0
+	pA_Lat := rwyLat + (distToFAFNM*nmToDegLat)*math.Cos(recipHdgRad)
+	pA_Long := rwyLong + (distToFAFNM*nmToDegLat/cosLat)*math.Sin(recipHdgRad)
+
+	// 2. Calculate Point B (3.0 NM out from point A at a 40 degree bearing offset from the reciprocal heading)
+	recipHdgRadPlus30 := (rwyHdg + 180.0 + 40.0) * math.Pi / 180.0
+	pB_Lat := pA_Lat + (3.0*nmToDegLat)*math.Cos(recipHdgRadPlus30)
+	pB_Long := pA_Long + (3.0*nmToDegLat/cosLat)*math.Sin(recipHdgRadPlus30)
+
+	// 3. Caclulate Point C (3.0 NM out from point A at a -40 degree bearing offset from the reciprocal heading
+	recipHdgRadMinus30 := (rwyHdg + 180.0 - 40.0) * math.Pi / 180.0
+	pC_Lat := pA_Lat + (3.0*nmToDegLat)*math.Cos(recipHdgRadMinus30)
+	pC_Long := pA_Long + (3.0*nmToDegLat/cosLat)*math.Sin(recipHdgRadMinus30)
+
+	// 4. Determine if aircraft is already on the intercept path i.e. reached point B or C
+	if ac.Flight.FinalInterceptTickCount > 0 {
+		ac.Flight.FinalInterceptTickCount++
+		// target point A directly
+		targetLat = pA_Lat
+		targetLong = pA_Long
 	} else {
-		ac.Flight.Position.Heading -= change
+		// target closest of point B or C
+		acLat := ac.Flight.Position.Lat
+		acLong := ac.Flight.Position.Long
+		distToB := geometry.DistNM(acLat, acLong, pB_Lat, pB_Long)
+		distToC := geometry.DistNM(acLat, acLong, pC_Lat, pC_Long)
+		if distToB < distToC {
+			targetLat = pB_Lat
+			targetLong = pB_Long
+		} else {
+			targetLat = pC_Lat
+			targetLong = pC_Long
+		}
+	}
+
+	// 5. Calculate the target heading to the target point
+	acLat := ac.Flight.Position.Lat
+	acLong := ac.Flight.Position.Long
+	targetHeading = geometry.CalculateBearing(acLat, acLong, targetLat, targetLong)
+	ac.Flight.TargetHeading = targetHeading
+	if ac.Flight.FinalInterceptTickCount == 2 {
+		e.triggerPhrase(ac)
+	}
+
+	// Smoothly track heading changes using a standard rate turn threshold (3 deg/sec)
+	applySmoothTurnHeading(ac, targetHeading, 3.0, dt)
+
+	distToTarget := geometry.DistNM(acLat, acLong, targetLat, targetLong)
+	if distToTarget <= 0.3 {
+		if ac.Flight.FinalInterceptTickCount == 0 {
+			ac.Flight.FinalInterceptTickCount = 1
+			util.LogWithLabel(ac.Registration, "final localizer intercept achieved, now tracking point A")
+
+		} else {
+			ac.Flight.Phase.PositionComplete = true
+		}
+	}
+
+	util.LogDebugWithLabel(ac.Registration, "targetHeading: %f targetLat: %f targetLong: %f distToTarget: %f",
+		ac.Flight.TargetHeading, targetLat, targetLong, distToTarget)
+}
+
+func applySmoothTurnHeading(ac *atc.Aircraft, targetHeading, rate, deltaTimeSec float64) {
+	maxTurnChange := rate * deltaTimeSec
+	turnDiff := geometry.NormalizeDiffDegrees(targetHeading, ac.Flight.Position.Heading)
+	if math.Abs(turnDiff) <= maxTurnChange {
+		ac.Flight.Position.Heading = targetHeading
+	} else {
+		if turnDiff > 0 {
+			ac.Flight.Position.Heading += maxTurnChange
+		} else {
+			ac.Flight.Position.Heading -= maxTurnChange
+		}
 	}
 	ac.Flight.Position.Heading = geometry.NormalizeHeading(ac.Flight.Position.Heading)
 }
 
-func (e *D9TrafficEngine) smoothAltitudeAdjustment(ac *atc.Aircraft, target, rate, dt float64) {
-	if ac.Flight.Position.Altitude < target {
-		ac.Flight.Position.Altitude = math.Min(target, ac.Flight.Position.Altitude+rate*(dt/60.0))
-	} else if ac.Flight.Position.Altitude > target {
-		ac.Flight.Position.Altitude = math.Max(target, ac.Flight.Position.Altitude-rate*(dt/60.0))
-	}
-}
+// Helper method to process aerodynamic changes cleanly over frame gaps
+func (e *D9TrafficEngine) smoothAltitudeAdjustment(ac *atc.Aircraft, targetAlt float64, verticalRateFPM float64, dt float64) {
 
-func (e *D9TrafficEngine) SetLocalizerInterceptHeading(ac *atc.Aircraft, rwyLat, rwyLon, rwyHdg, dt, distToFAF float64) {
-	reciprocal := geometry.NormalizeHeading(rwyHdg + 180.0)
-	pALat, pALon := geometry.Project(rwyLat, rwyLon, reciprocal, distToFAF)
-	pBLat, pBLon := geometry.Project(pALat, pALon, geometry.NormalizeHeading(reciprocal+40.0), 3.0)
-	pCLat, pCLon := geometry.Project(pALat, pALon, geometry.NormalizeHeading(reciprocal-40.0), 3.0)
+	currentAlt := ac.Flight.Position.Altitude
 
-	var targetLat, targetLon float64
-	if ac.Flight.FinalInterceptTickCount > 0 {
-		targetLat, targetLon = pALat, pALon
-	} else {
-		distB := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, pBLat, pBLon)
-		distC := geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, pCLat, pCLon)
-		if distB < distC {
-			targetLat, targetLon = pBLat, pBLon
-		} else {
-			targetLat, targetLon = pCLat, pCLon
-		}
-	}
-
-	targetHeading := geometry.CalculateBearing(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetLat, targetLon)
-	applySmoothTurnHeading(ac, targetHeading, 3.0, dt)
-	ac.Flight.TargetHeading = targetHeading
-
-	if geometry.DistNM(ac.Flight.Position.Lat, ac.Flight.Position.Long, targetLat, targetLon) <= 0.3 {
-		if ac.Flight.FinalInterceptTickCount == 0 {
-			ac.Flight.FinalInterceptTickCount = 1
-		} else {
-			ac.Flight.Phase.PositionComplete = true
-		}
+	if currentAlt < targetAlt {
+		climbAmount := (verticalRateFPM / 60.0) * dt
+		ac.Flight.Position.Altitude = math.Min(targetAlt, currentAlt+climbAmount)
+	} else if currentAlt > targetAlt {
+		descendAmount := (verticalRateFPM / 60.0) * dt
+		ac.Flight.Position.Altitude = math.Max(targetAlt, currentAlt-descendAmount)
 	}
 }
