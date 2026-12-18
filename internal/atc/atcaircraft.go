@@ -217,6 +217,11 @@ func (s *Service) NotifyCruisePositionChange(ac *Aircraft) {
 		ac.Flight.Position.Long,
 		ac.Flight.Position.Altitude, "")
 
+	if ac.Flight.Comms.Controller == nil || ac.Flight.Comms.NextController == nil {
+		util.LogDebugWithLabel(ac.Registration, "controller lookup incomplete during cruise update - skipping handoff")
+		return
+	}
+
 	// 2. Check for Handoff
 	if ac.Flight.Comms.Controller != nil && ac.Flight.Comms.Controller.Name != "" &&
 		ac.Flight.Comms.Controller.Name != ac.Flight.Comms.NextController.Name {

@@ -187,8 +187,13 @@ func (e *D9TrafficEngine) spawnArrivalTraffic(f *flightplan.ScheduledFlight) {
 	e.AtcService.SetFlightPhaseClass(newAc)
 	// arrival runway must be assigned BEFORE assigning runway access point
 	if initialPhaseIdx <= flightphase.TaxiIn.Index() {
-		newAc.Flight.AssignedRunway = e.AirportConfig[airport.ICAO].Arrival
-		newAc.Flight.AssignedRunwayName = newAc.Flight.AssignedRunway.Name
+		rwy := e.getActiveRunway(airport.ICAO, atc.ARRIVAL_CONTEXT)
+		if rwy == nil {
+			util.LogWarnWithLabel(f.AircraftRegistration, "unable to spawn arrival: no active/fallback runway available at %s", airport.ICAO)
+			return
+		}
+		newAc.Flight.AssignedRunway = rwy
+		newAc.Flight.AssignedRunwayName = rwy.Name
 	}
 	if initialPhaseIdx >= flightphase.Braking.Index() && initialPhaseIdx <= flightphase.Shutdown.Index()+1 {
 		// assign parking BEFORE runway exit point as this may influence the selected exit
@@ -330,9 +335,18 @@ func (e *D9TrafficEngine) determineInitialArrivalPhase(minsToSchedArr int, f *fl
 func (e *D9TrafficEngine) selectBestArrivalRunway(ap *atc.Airport, candidates []*atc.Runway, weather *atc.Weather) *atc.Runway {
 	var best *atc.Runway
 	bestScore := -10000.0
+	windDir := 0.0
+	windSpeed := 0.0
+	if weather != nil && weather.Wind != nil {
+		windDir = weather.Wind.Direction
+		windSpeed = weather.Wind.Speed
+	}
 
 	for _, rwy := range candidates {
-		score := e.getRunwayUtilityScore(rwy, weather.Wind.Direction, weather.Wind.Speed)
+		if rwy == nil {
+			continue
+		}
+		score := e.getRunwayUtilityScore(rwy, windDir, windSpeed)
 
 		// Heavy penalty if no STARs exist; bonus for published STARs
 		if len(rwy.STARs) == 0 {
@@ -342,7 +356,10 @@ func (e *D9TrafficEngine) selectBestArrivalRunway(ap *atc.Airport, candidates []
 		}
 
 		// Real-World Outboard Preference: Arrivals prefer runways further from airport center
-		distToCenter := geometry.DistNM(ap.Lat, ap.Lon, rwy.Lat, rwy.Lon)
+		distToCenter := 0.0
+		if ap != nil {
+			distToCenter = geometry.DistNM(ap.Lat, ap.Lon, rwy.Lat, rwy.Lon)
+		}
 		score += distToCenter * 5.0 // Favor outer runways
 
 		if score > bestScore {

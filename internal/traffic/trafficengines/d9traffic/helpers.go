@@ -267,7 +267,10 @@ func (e *D9TrafficEngine) selectSecondaryRunway(ap *atc.Airport, candidates []*a
 	bestScore := -10000.0
 
 	for _, rwy := range candidates {
-		if rwy.Name == primary.Name {
+		if rwy == nil {
+			continue
+		}
+		if primary != nil && rwy.Name == primary.Name {
 			continue
 		}
 
@@ -279,7 +282,10 @@ func (e *D9TrafficEngine) selectSecondaryRunway(ap *atc.Airport, candidates []*a
 		}
 
 		score := float64(count) * 20.0
-		distToCenter := geometry.DistNM(ap.Lat, ap.Lon, rwy.Lat, rwy.Lon)
+		distToCenter := 0.0
+		if ap != nil {
+			distToCenter = geometry.DistNM(ap.Lat, ap.Lon, rwy.Lat, rwy.Lon)
+		}
 
 		if isDeparture {
 			score -= distToCenter * 5.0 // Favor inboard
@@ -300,8 +306,14 @@ func (e *D9TrafficEngine) selectSecondaryRunway(ap *atc.Airport, candidates []*a
 }
 
 func (e *D9TrafficEngine) getViableRunways(ap *atc.Airport) []*atc.Runway {
+	if ap == nil {
+		return nil
+	}
 	viable := []*atc.Runway{}
 	for _, rwy := range ap.Runways {
+		if rwy == nil {
+			continue
+		}
 		// Only consider runways longer than configured minimum (meters)
 		if rwy.Length >= constants.RunwayLengthNM*constants.MetersToNM {
 			viable = append(viable, rwy)

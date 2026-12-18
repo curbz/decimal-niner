@@ -491,3 +491,31 @@ func TestGetCountryFromRegistration(t *testing.T) {
 		}
 	}
 }
+
+func TestNotifyCruisePositionChange_SkipsWhenControllerNil(t *testing.T) {
+	s := &Service{}
+	ac := &Aircraft{
+		Registration: "TEST-NIL-CTRL",
+		Flight: Flight{
+			Position: Position{Lat: 51.47, Long: -0.45, Altitude: 32000},
+			Comms: Comms{
+				CruiseHandoff: NoHandoff,
+			},
+		},
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("NotifyCruisePositionChange panicked with nil controller: %v", r)
+		}
+	}()
+
+	s.NotifyCruisePositionChange(ac)
+
+	if ac.Flight.Comms.CruiseHandoff != NoHandoff {
+		t.Fatalf("expected CruiseHandoff to remain NoHandoff, got %v", ac.Flight.Comms.CruiseHandoff)
+	}
+	if ac.Flight.Comms.Controller != nil {
+		t.Fatalf("expected current controller to remain nil")
+	}
+}
