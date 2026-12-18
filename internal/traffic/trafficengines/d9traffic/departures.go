@@ -357,9 +357,18 @@ func (e *D9TrafficEngine) determineInitialDeparturePhase(minsToSchedDep int, f *
 func (e *D9TrafficEngine) selectBestDepartureRunway(ap *atc.Airport, candidates []*atc.Runway, weather *atc.Weather) *atc.Runway {
 	var best *atc.Runway
 	bestScore := -10000.0
+	windDir := 0.0
+	windSpeed := 0.0
+	if weather != nil && weather.Wind != nil {
+		windDir = weather.Wind.Direction
+		windSpeed = weather.Wind.Speed
+	}
 
 	for _, rwy := range candidates {
-		score := e.getRunwayUtilityScore(rwy, weather.Wind.Direction, weather.Wind.Speed)
+		if rwy == nil {
+			continue
+		}
+		score := e.getRunwayUtilityScore(rwy, windDir, windSpeed)
 
 		// Heavy penalty if no SIDs exist; bonus for published SIDs
 		if len(rwy.SIDs) == 0 {
@@ -369,7 +378,10 @@ func (e *D9TrafficEngine) selectBestDepartureRunway(ap *atc.Airport, candidates 
 		}
 
 		// Real-World Inboard Preference: Departures prefer runways closer to airport center
-		distToCenter := geometry.DistNM(ap.Lat, ap.Lon, rwy.Lat, rwy.Lon)
+		distToCenter := 0.0
+		if ap != nil {
+			distToCenter = geometry.DistNM(ap.Lat, ap.Lon, rwy.Lat, rwy.Lon)
+		}
 		score -= distToCenter * 5.0 // Slightly favor inner runways
 
 		if score > bestScore {

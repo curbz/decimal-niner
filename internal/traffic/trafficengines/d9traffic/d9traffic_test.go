@@ -14,6 +14,140 @@ import (
 	"github.com/curbz/decimal-niner/pkg/geometry"
 )
 
+func TestFindInProgressCruiseSchedules_RouteNearUserFound(t *testing.T) {
+	baseTime := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	e := newTestEngine(baseTime)
+	e.MonitoringRadiusNM = 70.0
+	e.ActiveAircraft = make(map[string]*atc.Aircraft)
+
+	e.AtcService.Airports = map[string]*atc.Airport{
+		"LFPG": {ICAO: "LFPG", Lat: 49.0097, Lon: 2.5479},
+		"BIKF": {ICAO: "BIKF", Lat: 63.9850, Lon: -22.6056},
+		"EGLL": {ICAO: "EGLL", Lat: 51.4700, Lon: -0.4543},
+	}
+
+	day := int(baseTime.Weekday())
+	sched := flightplan.ScheduledFlight{
+		AircraftRegistration: "TESTCRZ1",
+		AirlineName:          "Test Air",
+		Number:               1001,
+		IcaoOrigin:           "LFPG",
+		IcaoDest:             "BIKF",
+		DepartureDayOfWeek:   day,
+		DepartureHour:        10,
+		DepartureMin:         0,
+		ArrivalDayOfWeek:     day,
+		ArrivalHour:          14,
+		ArrivalMin:           0,
+		CruiseAlt:            340,
+	}
+
+	e.ingestSchedules(map[string][]flightplan.ScheduledFlight{
+		"TESTCRZ1_1001": {sched},
+	})
+
+	userPos := atc.Position{Lat: 51.4700, Long: -0.4543}
+	currentWeekMins := (day * 1440) + (12 * 60)
+	candidates := e.findInProgressCruiseSchedules(currentWeekMins, userPos, 70.0)
+
+	if len(candidates) != 1 {
+		t.Fatalf("expected 1 in-progress cruise candidate, got %d", len(candidates))
+	}
+	if candidates[0].AircraftRegistration != "TESTCRZ1" {
+		t.Fatalf("expected TESTCRZ1 candidate, got %s", candidates[0].AircraftRegistration)
+	}
+}
+
+func TestFindInProgressCruiseSchedules_RouteOutsideRadiusFiltered(t *testing.T) {
+	baseTime := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	e := newTestEngine(baseTime)
+	e.MonitoringRadiusNM = 70.0
+	e.ActiveAircraft = make(map[string]*atc.Aircraft)
+
+	e.AtcService.Airports = map[string]*atc.Airport{
+		"KJFK": {ICAO: "KJFK", Lat: 40.6413, Lon: -73.7781},
+		"KLAX": {ICAO: "KLAX", Lat: 33.9416, Lon: -118.4085},
+		"EGLL": {ICAO: "EGLL", Lat: 51.4700, Lon: -0.4543},
+	}
+
+	day := int(baseTime.Weekday())
+	sched := flightplan.ScheduledFlight{
+		AircraftRegistration: "FARCRZ1",
+		AirlineName:          "Far Air",
+		Number:               2002,
+		IcaoOrigin:           "KJFK",
+		IcaoDest:             "KLAX",
+		DepartureDayOfWeek:   day,
+		DepartureHour:        10,
+		DepartureMin:         0,
+		ArrivalDayOfWeek:     day,
+		ArrivalHour:          14,
+		ArrivalMin:           0,
+		CruiseAlt:            350,
+	}
+
+	e.ingestSchedules(map[string][]flightplan.ScheduledFlight{
+		"FARCRZ1_2002": {sched},
+	})
+
+	userPos := atc.Position{Lat: 51.4700, Long: -0.4543}
+	currentWeekMins := (day * 1440) + (12 * 60)
+	candidates := e.findInProgressCruiseSchedules(currentWeekMins, userPos, 70.0)
+
+	if len(candidates) != 0 {
+		t.Fatalf("expected 0 in-progress cruise candidates, got %d", len(candidates))
+	}
+}
+
+func TestRefreshRunwayConfig_DoesNotPanicWithSparseData(t *testing.T) {
+	e := setupMockEngine()
+	e.AirportConfig = make(map[string]ActiveRunwaySet)
+
+	// deliberately leave weather nil to validate defensive handling
+	e.AtcService.Weather = nil
+
+	ap := &atc.Airport{
+		ICAO: "TEST",
+		Lat:  51.0,
+		Lon:  -0.1,
+		Runways: map[string]*atc.Runway{
+			"NIL": nil,
+			"R1":  {Name: "09", Heading: 90, Length: 2500, Lat: 51.01, Lon: -0.11},
+			"R2":  {Name: "27", Heading: 270, Length: 2500, Lat: 50.99, Lon: -0.09},
+		},
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("refreshRunwayConfig panicked with sparse data: %v", r)
+		}
+	}()
+
+	e.refreshRunwayConfig(ap)
+}
+
+func TestRefreshRunwayConfig_DoesNotPanicWhenAllRunwaysNil(t *testing.T) {
+	e := setupMockEngine()
+	e.AirportConfig = make(map[string]ActiveRunwaySet)
+	e.AtcService.Weather = nil
+
+	ap := &atc.Airport{
+		ICAO: "NILR",
+		Runways: map[string]*atc.Runway{
+			"NIL1": nil,
+			"NIL2": nil,
+		},
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("refreshRunwayConfig panicked when all runways nil: %v", r)
+		}
+	}()
+
+	e.refreshRunwayConfig(ap)
+}
+
 func newTestEngine(simTime time.Time) *D9TrafficEngine {
 	svc := &atc.Service{}
 	svc.SyncSimTime(simTime, simTime)

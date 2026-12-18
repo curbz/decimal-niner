@@ -25,15 +25,19 @@ import (
 
 type D9TrafficEngine struct {
 	traffic.CommonTrafficEngine
-	AirportSchedules   map[string]*AirportTimeline
-	FlightPlanPath     string
-	MonitoringRadiusNM float64
-	ActiveAircraft     map[string]*atc.Aircraft
-	initialised        bool
-	OccupiedParking    map[string]string
-	AirportConfig      map[string]ActiveRunwaySet
-	RunwayLocks        map[string]*RunwayLock
-	RunwayQueues       map[string]map[string]time.Time
+	AirportSchedules    map[string]*AirportTimeline
+	FlightPlanPath      string
+	MonitoringRadiusNM  float64
+	ActiveAircraft      map[string]*atc.Aircraft
+	AllSchedules        []flightplan.ScheduledFlight
+	initialised         bool
+	OccupiedParking     map[string]string
+	AirportConfig       map[string]ActiveRunwaySet
+	RunwayLocks         map[string]*RunwayLock
+	RunwayQueues        map[string]map[string]time.Time
+	CruiseRouteIndex    []CruiseRouteIndexEntry
+	CruiseSpatialIndex  map[string][]int
+	CruiseTemporalIndex map[int][]int
 }
 
 type D9TrafficConfig struct {
@@ -106,6 +110,11 @@ const (
 	MAX_APPROACH_ON_APPROACH = 3
 
 	DEFAULT_MONITORING_RADIUS_NM = 50.0
+
+	CRUISE_PREFILTER_TILE_DEG       = 1.0
+	CRUISE_PREFILTER_SAMPLE_STEP_NM = 40.0
+	CRUISE_PREFILTER_BIN_MINS       = 10
+	CRUISE_PREFILTER_BIN_RANGE      = 1
 )
 
 func New(cfgPath string) (atc.TrafficEngine, error) {
@@ -121,13 +130,15 @@ func New(cfgPath string) (atc.TrafficEngine, error) {
 	}
 
 	return &D9TrafficEngine{
-		FlightPlanPath:     cfg.D9Traffic.FlightPlanPath,
-		MonitoringRadiusNM: monitoringRadiusNM,
-		ActiveAircraft:     make(map[string]*atc.Aircraft),
-		OccupiedParking:    make(map[string]string),
-		AirportConfig:      make(map[string]ActiveRunwaySet),
-		RunwayLocks:        make(map[string]*RunwayLock), // Key is a unique Runway ID (e.g., "EGLL-09L-27R")
-		RunwayQueues:       make(map[string]map[string]time.Time),
+		FlightPlanPath:      cfg.D9Traffic.FlightPlanPath,
+		MonitoringRadiusNM:  monitoringRadiusNM,
+		ActiveAircraft:      make(map[string]*atc.Aircraft),
+		OccupiedParking:     make(map[string]string),
+		AirportConfig:       make(map[string]ActiveRunwaySet),
+		RunwayLocks:         make(map[string]*RunwayLock), // Key is a unique Runway ID (e.g., "EGLL-09L-27R")
+		RunwayQueues:        make(map[string]map[string]time.Time),
+		CruiseSpatialIndex:  make(map[string][]int),
+		CruiseTemporalIndex: make(map[int][]int),
 	}, nil
 }
 
@@ -142,6 +153,7 @@ func (e *D9TrafficEngine) SetATCService(atcService *atc.Service) {
 	e.AtcService = atcService
 	if atcService != nil {
 		atcService.RegisterTrafficEngine(e)
+		e.buildCruisePrefilterIndex()
 	}
 }
 
@@ -174,6 +186,8 @@ func (e *D9TrafficEngine) Start() {
 			// --- 1. SLOW CYCLE (Once per Minute) ---
 			// Only check for new spawns and runway refreshes if the minute has rolled over
 			if currentMin != lastSpawnMin {
+				e.checkForInProgressCruiseSpawns(day, hour, currentMin)
+
 				for _, icao := range relevantICAOs {
 					ap := e.AtcService.GetAirportByICAO(icao)
 					if ap == nil {
@@ -248,9 +262,12 @@ func (e *D9TrafficEngine) LoadFlightPlans(path string) (map[string][]flightplan.
 
 func (e *D9TrafficEngine) ingestSchedules(rawMap map[string][]flightplan.ScheduledFlight) {
 	e.AirportSchedules = make(map[string]*AirportTimeline)
+	e.AllSchedules = nil
 
 	for _, legs := range rawMap {
 		for _, leg := range legs {
+			e.AllSchedules = append(e.AllSchedules, leg)
+
 			// 1. Assign to Origin (Departure Board)
 			if _, ok := e.AirportSchedules[leg.IcaoOrigin]; !ok {
 				e.AirportSchedules[leg.IcaoOrigin] = &AirportTimeline{}
@@ -273,6 +290,7 @@ func (e *D9TrafficEngine) ingestSchedules(rawMap map[string][]flightplan.Schedul
 
 	// 3. Sort the boards for O(log n) or efficient linear lookup
 	e.sortSchedules()
+	e.buildCruisePrefilterIndex()
 
 	util.LogWithLabel("D9TRAFFIC", "ingested %d airports from flight schedules", len(e.AirportSchedules))
 }
@@ -356,13 +374,24 @@ func (e *D9TrafficEngine) assignPhaseInitialAltitude(ac *atc.Aircraft, phase int
 	phaseInitAlt := 0.0
 
 	ap, flightContext := e.getActiveAirport(ac)
+	if ap == nil {
+		if ac.Flight.Position.Altitude > 0 {
+			ac.Flight.Phase.InitialAltitude = ac.Flight.Position.Altitude
+		} else {
+			ac.Flight.Phase.InitialAltitude = 0.0
+		}
+		util.LogWarnWithLabel(ac.Registration, "unable to resolve active airport for phase %s while setting initial altitude", flightphase.FlightPhase(phase).String())
+		return
+	}
 	icao := ap.ICAO
 	rwy := ac.Flight.AssignedRunway
 	if rwy == nil {
 		rwy = e.getActiveRunway(icao, flightContext)
 	}
 	ac.Flight.AssignedRunway = rwy
-	ac.Flight.AssignedRunwayName = rwy.Name
+	if rwy != nil {
+		ac.Flight.AssignedRunwayName = rwy.Name
+	}
 
 	p := flightphase.FlightPhase(phase)
 
@@ -2087,14 +2116,28 @@ func (e *D9TrafficEngine) releaseParking(icao string, spot *atc.ParkingSpot) {
 }
 
 func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
+	if ap == nil {
+		util.LogErrWithLabel("D9TRAFFIC", "unable to refresh runway config: nil airport")
+		return
+	}
+
 	weather := e.AtcService.GetWeatherState()
+	windDir := 0.0
+	windSpeed := 0.0
+	if weather != nil && weather.Wind != nil {
+		windDir = weather.Wind.Direction
+		windSpeed = weather.Wind.Speed
+	}
 
 	// 1. Identify the primary active runway orientation via wind utility score
 	var primaryRwy *atc.Runway
 	highestScore := -1000.0
 
 	for _, rwy := range ap.Runways {
-		score := e.getRunwayUtilityScore(rwy, weather.Wind.Direction, weather.Wind.Speed)
+		if rwy == nil {
+			continue
+		}
+		score := e.getRunwayUtilityScore(rwy, windDir, windSpeed)
 		if score > highestScore {
 			highestScore = score
 			primaryRwy = rwy
@@ -2109,6 +2152,9 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 	// 2. Filter all viable runways matching the active magnetic orientation group
 	activeOrientation := int(math.Round(primaryRwy.Heading / 10.0))
 	viable := e.getViableRunways(ap)
+	if len(viable) == 0 {
+		viable = []*atc.Runway{primaryRwy}
+	}
 	orientations := e.groupRunwaysByOrientation(viable)
 
 	candidates, exists := orientations[activeOrientation]
@@ -2118,11 +2164,14 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 
 	// Single runway airport or single viable runway in this flow
 	if len(candidates) == 1 {
+		if candidates[0] == nil {
+			candidates[0] = primaryRwy
+		}
 		e.AirportConfig[ap.ICAO] = ActiveRunwaySet{
 			Arrival:       candidates[0],
 			Departure:     candidates[0],
-			LastWindSpeed: weather.Wind.Speed,
-			LastWindDir:   weather.Wind.Direction,
+			LastWindSpeed: windSpeed,
+			LastWindDir:   windDir,
 		}
 		return
 	}
@@ -2130,6 +2179,17 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 	// 3. Score and select the best Departure and Arrival runways independently
 	bestDeparture := e.selectBestDepartureRunway(ap, candidates, weather)
 	bestArrival := e.selectBestArrivalRunway(ap, candidates, weather)
+
+	if bestDeparture == nil {
+		bestDeparture = primaryRwy
+	}
+	if bestArrival == nil {
+		bestArrival = primaryRwy
+	}
+	if bestDeparture == nil || bestArrival == nil {
+		util.LogErrWithLabel("D9TRAFFIC", "unable to determine active runway pair for airport %s", ap.ICAO)
+		return
+	}
 
 	// 4. De-conflict parallel operations if both roles selected the same runway
 	if bestDeparture.Name == bestArrival.Name && len(candidates) >= 2 {
@@ -2146,8 +2206,8 @@ func (e *D9TrafficEngine) refreshRunwayConfig(ap *atc.Airport) {
 	e.AirportConfig[ap.ICAO] = ActiveRunwaySet{
 		Arrival:       bestArrival,
 		Departure:     bestDeparture,
-		LastWindSpeed: weather.Wind.Speed,
-		LastWindDir:   weather.Wind.Direction,
+		LastWindSpeed: windSpeed,
+		LastWindDir:   windDir,
 	}
 
 	util.LogWithLabel("D9TRAFFIC", "%s runway config update: arriving %s (%d STARs), departing %s (%d SIDs)",
