@@ -329,18 +329,6 @@ func TestDetermineInitialDeparturePhase(t *testing.T) {
 	}
 }
 
-func buildArrivalSchedule(baseTime time.Time, diff, durationMin int) *flightplan.ScheduledFlight {
-	arrivalTime := baseTime.Add(time.Duration(diff) * time.Minute)
-	departureTime := arrivalTime.Add(-time.Duration(durationMin) * time.Minute)
-	return &flightplan.ScheduledFlight{
-		AircraftRegistration: "TEST123",
-		DepartureHour:        departureTime.Hour(),
-		DepartureMin:         departureTime.Minute(),
-		ArrivalHour:          arrivalTime.Hour(),
-		ArrivalMin:           arrivalTime.Minute(),
-	}
-}
-
 func TestPositionDrivenTaxiSetsEstimatedNextTransition(t *testing.T) {
 	baseTime := time.Now()
 	e := newTestEngine(baseTime)
@@ -442,7 +430,7 @@ func TestPositionDrivenUpdateActiveAircraftTransitionsTaxiOutToTakeoff(t *testin
 	}
 
 	// Now call updateActiveAircraft which should observe the EstimatedNextTransition and transition phase
-	e.updateActiveAircraft([]string{"EGLL"})
+	e.updateActiveAircraft()
 
 	if flightphase.FlightPhase(ac.Flight.Phase.Current) != flightphase.Takeoff {
 		t.Fatalf("expected phase Takeoff after updateActiveAircraft, got %v", flightphase.FlightPhase(ac.Flight.Phase.Current))
@@ -486,7 +474,7 @@ func TestRace_ScheduleEarlierThanPosition_NoPrematureTimeTransition(t *testing.T
 	key := fmt.Sprintf("%s_%d", ac.Registration, ac.Flight.Number)
 	e.ActiveAircraft = map[string]*atc.Aircraft{key: ac}
 
-	e.updateActiveAircraft([]string{"EGLL"})
+	e.updateActiveAircraft()
 
 	// With position-driven transitions enabled, schedule alone should not force a transition
 	if flightphase.FlightPhase(ac.Flight.Phase.Current) != flightphase.TaxiOut {
@@ -531,7 +519,7 @@ func TestRace_PositionEarlierThanSchedule_PositionTriggersTransition(t *testing.
 	key := fmt.Sprintf("%s_%d", ac.Registration, ac.Flight.Number)
 	e.ActiveAircraft = map[string]*atc.Aircraft{key: ac}
 
-	e.updateActiveAircraft([]string{"EGLL"})
+	e.updateActiveAircraft()
 
 	if flightphase.FlightPhase(ac.Flight.Phase.Current) != flightphase.Takeoff {
 		t.Fatalf("expected position-driven transition to Takeoff, got %v", flightphase.FlightPhase(ac.Flight.Phase.Current))
@@ -792,7 +780,7 @@ func TestCollisionManeuverInitiationAndCompletion(t *testing.T) {
 	}
 
 	// Run one update cycle: should detect threat and start maneuver for at least one aircraft
-	e.updateActiveAircraft([]string{})
+	e.updateActiveAircraft()
 
 	if ac1.Flight.ActiveManeuver == nil && ac2.Flight.ActiveManeuver == nil {
 		t.Fatalf("expected one of the aircraft to have started a maneuver after updateActiveAircraft")
@@ -810,7 +798,7 @@ func TestCollisionManeuverInitiationAndCompletion(t *testing.T) {
 	maxTicks := 20
 	completed := false
 	for i := 0; i < maxTicks; i++ {
-		e.updateActiveAircraft([]string{})
+		e.updateActiveAircraft()
 		if ac1.Flight.ActiveManeuver == nil && ac2.Flight.ActiveManeuver == nil {
 			completed = true
 			break

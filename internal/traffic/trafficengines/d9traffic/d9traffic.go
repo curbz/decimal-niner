@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
-	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/curbz/decimal-niner/internal/flightphase"
 	"github.com/curbz/decimal-niner/internal/flightplan"
 	"github.com/curbz/decimal-niner/internal/logger"
-	"github.com/curbz/decimal-niner/internal/server"
 	"github.com/curbz/decimal-niner/internal/traffic"
 	xpapimodel "github.com/curbz/decimal-niner/internal/xplaneapi/xpapimodel"
 	"github.com/curbz/decimal-niner/pkg/geometry"
@@ -161,15 +159,7 @@ func (e *D9TrafficEngine) Start() {
 	ticker := time.NewTicker(10 * time.Second)
 	var lastSpawnMin int = -1 // Track the last minute we checked for spawns
 
-	radarServer := server.NewRadarServer()
-	http.Handle("/radar/stream", radarServer)
-	http.Handle("/", http.FileServer(http.Dir("./web")))
-	go func() {
-		util.LogWithLabel("D9TRAFFIC", "Starting decimal-niner server on :8096...")
-		if err := http.ListenAndServe(":8096", nil); err != nil && err != http.ErrServerClosed {
-			util.LogErrWithLabel("D9TRAFFIC", "Listen and serve failed: %v", err)
-		}
-	}()
+	radarServer := traffic.StartRadarScopeServer("D9TRAFFIC")
 
 	go func() {
 		for range ticker.C {
@@ -205,7 +195,7 @@ func (e *D9TrafficEngine) Start() {
 
 			// --- 2. FAST CYCLE (Every 10 Seconds) ---
 			// Existing aircraft MUST move frequently to avoid "stepping" or "teleporting"
-			e.updateActiveAircraft(relevantICAOs)
+			e.updateActiveAircraft()
 			e.manageHoldingReleases(relevantICAOs)
 			e.ServeRadarFrame(radarServer)
 
@@ -518,7 +508,7 @@ func getActiveAircraftKey(ac *atc.Aircraft) string {
 	return fmt.Sprintf("%s_%d", ac.Registration, ac.Flight.Number)
 }
 
-func (e *D9TrafficEngine) updateActiveAircraft(relevantICAOs []string) {
+func (e *D9TrafficEngine) updateActiveAircraft() {
 
 	currSimZTime := e.AtcService.GetCurrentZuluTime()
 

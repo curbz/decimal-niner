@@ -3,12 +3,15 @@ package trafficglobal
 import (
 	"fmt"
 	"math/rand"
+	"sync"
+	"time"
 
 	"github.com/curbz/decimal-niner/internal/atc"
 	"github.com/curbz/decimal-niner/internal/flightclass"
 	"github.com/curbz/decimal-niner/internal/flightphase"
 	"github.com/curbz/decimal-niner/internal/flightplan"
 	"github.com/curbz/decimal-niner/internal/logger"
+	"github.com/curbz/decimal-niner/internal/server"
 	"github.com/curbz/decimal-niner/internal/simdata"
 	"github.com/curbz/decimal-niner/internal/traffic"
 	"github.com/curbz/decimal-niner/internal/xplaneapi/xpapimodel"
@@ -45,6 +48,7 @@ type TrafficGlobal struct {
 	traffic.CommonTrafficEngine
 	FlightPlanPath string
 	AircraftMap    map[string]*atc.Aircraft
+	aircraftMu     sync.RWMutex
 }
 
 func New(cfgPath string) (atc.TrafficEngine, error) {
@@ -158,7 +162,14 @@ func New(cfgPath string) (atc.TrafficEngine, error) {
 }
 
 func (tg *TrafficGlobal) Start() {
-	// no-op for Traffic Global
+	radarServer := traffic.StartRadarScopeServer("TRAFFICGLOBAL")
+	ticker := time.NewTicker(traffic.DefaultRadarFramePeriod)
+
+	util.GoSafe(func() {
+		for range ticker.C {
+			tg.ServeRadarFrame(radarServer)
+		}
+	})
 }
 
 func (tg *TrafficGlobal) SetATCService(atcService *atc.Service) {
@@ -250,6 +261,10 @@ func (tg *TrafficGlobal) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref
 	if datarefs == nil {
 		return
 	}
+
+	tg.aircraftMu.Lock()
+	defer tg.aircraftMu.Unlock()
+
 	if tg.AircraftMap == nil {
 		tg.AircraftMap = make(map[string]*atc.Aircraft)
 	}
@@ -331,6 +346,17 @@ func (tg *TrafficGlobal) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref
 		}
 		aircraft.Flight.Position = atc.Position{Lat: latF, Long: lngF, Altitude: altF * 3.28084, Heading: hdgF}
 	}
+}
+
+func (tg *TrafficGlobal) ServeRadarFrame(radarSrv *server.RadarServer) {
+	tg.aircraftMu.RLock()
+	aircraft := make([]*atc.Aircraft, 0, len(tg.AircraftMap))
+	for _, ac := range tg.AircraftMap {
+		aircraft = append(aircraft, ac)
+	}
+	tg.aircraftMu.RUnlock()
+
+	tg.CommonTrafficEngine.BroadcastRadarFrame(radarSrv, aircraft)
 }
 
 func (tg *TrafficGlobal) createNewAircraft(datarefs map[int]*xpapimodel.Dataref, index, flightNumber int, acKey, registration, airlineCode string) *atc.Aircraft {
