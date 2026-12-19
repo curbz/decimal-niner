@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/curbz/decimal-niner/internal/atc"
@@ -13,6 +14,7 @@ import (
 	"github.com/curbz/decimal-niner/internal/flightphase"
 	"github.com/curbz/decimal-niner/internal/flightplan"
 	"github.com/curbz/decimal-niner/internal/logger"
+	"github.com/curbz/decimal-niner/internal/server"
 	"github.com/curbz/decimal-niner/internal/simdata"
 	"github.com/curbz/decimal-niner/internal/traffic"
 	"github.com/curbz/decimal-niner/internal/xplaneapi/xpapimodel"
@@ -35,6 +37,7 @@ type VATTraffic struct {
 	RefreshIntervalSeconds float64
 	AircraftMap            map[int]*atc.Aircraft
 	initialized            bool
+	aircraftMu             sync.RWMutex
 }
 
 type vatAircraftData struct {
@@ -84,7 +87,14 @@ func New(cfgPath string) (atc.TrafficEngine, error) {
 }
 
 func (e *VATTraffic) Start() {
-	// no-op for VAT
+	radarServer := traffic.StartRadarScopeServer("VAT")
+	ticker := time.NewTicker(traffic.DefaultRadarFramePeriod)
+
+	util.GoSafe(func() {
+		for range ticker.C {
+			e.ServeRadarFrame(radarServer)
+		}
+	})
 }
 
 func (e *VATTraffic) SetATCService(atcService *atc.Service) {
@@ -222,6 +232,9 @@ func (e *VATTraffic) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref) {
 		logger.Log.Errorf("VAT aircraft data plane count mismatch: declared %d, received %d", snapshot.PlaneCount, len(snapshot.Planes))
 		return
 	}
+	e.aircraftMu.Lock()
+	defer e.aircraftMu.Unlock()
+
 	if e.AircraftMap == nil {
 		e.AircraftMap = make(map[int]*atc.Aircraft)
 	}
@@ -295,6 +308,17 @@ func (e *VATTraffic) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref) {
 		}
 	}
 	e.initialized = true
+}
+
+func (e *VATTraffic) ServeRadarFrame(radarSrv *server.RadarServer) {
+	e.aircraftMu.RLock()
+	aircraft := make([]*atc.Aircraft, 0, len(e.AircraftMap))
+	for _, ac := range e.AircraftMap {
+		aircraft = append(aircraft, ac)
+	}
+	e.aircraftMu.RUnlock()
+
+	e.CommonTrafficEngine.BroadcastRadarFrame(radarSrv, aircraft)
 }
 
 func decodeVATAircraftData(value any) (vatAircraftData, error) {
