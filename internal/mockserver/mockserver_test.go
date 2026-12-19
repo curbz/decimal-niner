@@ -139,3 +139,41 @@ func TestVATMockCyclesThroughFlightPhases(t *testing.T) {
 		}
 	}
 }
+
+func TestVATMockAircraftAreNearDefaultRadarCenter(t *testing.T) {
+	encoded, ok := samplePayloadForName(simdata.DRVATPlanesJSON, "binary[]", 0).(string)
+	if !ok {
+		t.Fatal("mock VAT payload is not a string")
+	}
+
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		t.Fatalf("decode base64 VAT payload: %v", err)
+	}
+
+	var snapshot struct {
+		PlaneCount int `json:"planeCount"`
+		Planes     []struct {
+			Latitude  float64 `json:"latitude"`
+			Longitude float64 `json:"longitude"`
+		} `json:"planes"`
+	}
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("decode VAT snapshot JSON: %v", err)
+	}
+
+	if len(snapshot.Planes) != snapshot.PlaneCount || snapshot.PlaneCount == 0 {
+		t.Fatalf("unexpected plane count: got %d declared %d", len(snapshot.Planes), snapshot.PlaneCount)
+	}
+
+	// Default mock user position is EGLL area (~51.47, -0.48). Keep all sample
+	// VAT aircraft close enough to be visible on initial radar scope load.
+	for i, plane := range snapshot.Planes {
+		if plane.Latitude < 51.3 || plane.Latitude > 51.7 {
+			t.Fatalf("plane %d latitude %.4f is outside expected EGLL vicinity", i, plane.Latitude)
+		}
+		if plane.Longitude < -0.7 || plane.Longitude > -0.2 {
+			t.Fatalf("plane %d longitude %.4f is outside expected EGLL vicinity", i, plane.Longitude)
+		}
+	}
+}

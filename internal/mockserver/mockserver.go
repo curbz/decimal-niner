@@ -529,28 +529,30 @@ func mockVATAircraftData(iter int) string {
 		{
 			PlaneID: 21, FlightNumber: "UAL2391", OperatorName: "UAL",
 			AircraftICAO: "B738", SpawnedAircraftICAO: "B738",
-			OriginICAO: "KDEN", DestinationICAO: "KSLC",
-			CruiseAltitudeFt: 34000, HeadingDeg: 173,
+			OriginICAO: "EGLL", DestinationICAO: "EHAM",
+			CruiseAltitudeFt: 34000, HeadingDeg: 90,
 		},
 		{
 			PlaneID: 22, FlightNumber: "SWA1420", OperatorName: "SWA",
 			AircraftICAO: "B737", SpawnedAircraftICAO: "B737",
-			OriginICAO: "KDEN", DestinationICAO: "KPHX",
-			CruiseAltitudeFt: 36000, HeadingDeg: 220,
+			OriginICAO: "EGLL", DestinationICAO: "EDDF",
+			CruiseAltitudeFt: 36000, HeadingDeg: 110,
 		},
 		{
 			PlaneID: 23, FlightNumber: "SKW5281", OperatorName: "SKW",
 			AircraftICAO: "E175", SpawnedAircraftICAO: "E175",
-			OriginICAO: "KDEN", DestinationICAO: "KCOS",
-			CruiseAltitudeFt: 28000, HeadingDeg: 160,
+			OriginICAO: "EGLL", DestinationICAO: "LFPG",
+			CruiseAltitudeFt: 28000, HeadingDeg: 80,
 		},
 	}
 	for i := range planes {
 		stateIndex := (iter + i*2) % len(states)
 		planes[i].State = states[stateIndex]
-		planes[i].Latitude = 39.861 + float64(i)*0.008
-		planes[i].Longitude = -104.673 + float64(i)*0.01
-		planes[i].AltitudeFt = 5434
+		// Keep VAT aircraft in the same area as the default mock user position (EGLL)
+		// so they are visible on the radar scope without additional panning/zooming.
+		planes[i].Latitude = 51.470 + float64(i)*0.01
+		planes[i].Longitude = -0.49 + float64(i)*0.012
+		planes[i].AltitudeFt = 90
 		switch stateIndex {
 		case 1, 5:
 			planes[i].SpeedKt = 12
