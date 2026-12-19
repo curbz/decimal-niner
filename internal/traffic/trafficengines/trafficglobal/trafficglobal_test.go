@@ -6,7 +6,9 @@ import (
 
 	"github.com/curbz/decimal-niner/internal/atc"
 	"github.com/curbz/decimal-niner/internal/flightphase"
+	"github.com/curbz/decimal-niner/internal/simdata"
 	"github.com/curbz/decimal-niner/internal/traffic"
+	"github.com/curbz/decimal-niner/internal/xplaneapi/xpapimodel"
 )
 
 func newTestEngine(simTime time.Time) *TrafficGlobal {
@@ -86,5 +88,69 @@ func TestCheckForCruiseSectorChange(t *testing.T) {
 			}
 
 		})
+	}
+}
+
+func TestHandleAircraftDataTracksAndCommitsPhaseTransitions(t *testing.T) {
+	now := time.Now().UTC()
+	svc := &atc.Service{}
+	svc.SyncSimTime(now, now)
+
+	tg := &TrafficGlobal{AircraftMap: make(map[string]*atc.Aircraft)}
+	tg.SetATCService(svc)
+
+	// Ensure name lookups align with test dataref names.
+	simdata.DRTrafficEngineAITailNumber = "trafficglobal/ai/tail_number"
+	simdata.DRTrafficEngineAIAirlineCode = "trafficglobal/ai/airline_code"
+	simdata.DRTrafficEngineAIFlightNum = "trafficglobal/ai/flight_num"
+	simdata.DRTrafficEngineAIFlightPhase = "trafficglobal/ai/flight_phase"
+	simdata.DRTrafficEngineAIPositionLat = "trafficglobal/ai/position_lat"
+	simdata.DRTrafficEngineAIPositionLong = "trafficglobal/ai/position_long"
+	simdata.DRTrafficEngineAIPositionElev = "trafficglobal/ai/position_elev"
+	simdata.DRTrafficEngineAIPositionHeading = "trafficglobal/ai/position_heading"
+	simdata.DRTrafficEngineAIClass = "trafficglobal/ai/ai_class"
+
+	datarefs := map[int]*xpapimodel.Dataref{
+		1: {Name: simdata.DRTrafficEngineAITailNumber, DecodedDataType: "base64_string_array", Value: []string{"G-AOWK"}},
+		2: {Name: simdata.DRTrafficEngineAIAirlineCode, DecodedDataType: "base64_string_array", Value: []string{"BAW"}},
+		3: {Name: simdata.DRTrafficEngineAIFlightNum, DecodedDataType: "int_array", Value: []int{138}},
+		4: {Name: simdata.DRTrafficEngineAIFlightPhase, DecodedDataType: "int_array", Value: []int{flightphase.Parked.Index()}},
+		5: {Name: simdata.DRTrafficEngineAIPositionLat, DecodedDataType: "float_array", Value: []float64{51.470}},
+		6: {Name: simdata.DRTrafficEngineAIPositionLong, DecodedDataType: "float_array", Value: []float64{-0.490}},
+		7: {Name: simdata.DRTrafficEngineAIPositionElev, DecodedDataType: "float_array", Value: []float64{25.0}},
+		8: {Name: simdata.DRTrafficEngineAIPositionHeading, DecodedDataType: "float_array", Value: []float64{90.0}},
+		9: {Name: simdata.DRTrafficEngineAIClass, DecodedDataType: "int_array", Value: []int{2}},
+	}
+
+	// First pass establishes baseline without triggering phase-change processing.
+	tg.HandleAircraftData(datarefs)
+	if !tg.initialized {
+		t.Fatal("expected trafficglobal engine to be initialized after first update")
+	}
+	if len(tg.AircraftMap) != 1 {
+		t.Fatalf("expected 1 tracked aircraft, got %d", len(tg.AircraftMap))
+	}
+
+	ac := tg.AircraftMap["G-AOWK_138"]
+	if ac == nil {
+		t.Fatal("expected tracked aircraft G-AOWK_138 to exist")
+	}
+	if ac.Flight.Phase.Previous != ac.Flight.Phase.Current {
+		t.Fatalf("expected previous phase to sync with current on init, got prev=%d current=%d", ac.Flight.Phase.Previous, ac.Flight.Phase.Current)
+	}
+
+	// Second pass advances phase and should commit new previous phase.
+	datarefs[4].Value = []int{flightphase.TaxiOut.Index()}
+	tg.HandleAircraftData(datarefs)
+
+	ac = tg.AircraftMap["G-AOWK_138"]
+	if ac == nil {
+		t.Fatal("expected tracked aircraft G-AOWK_138 to exist after second update")
+	}
+	if ac.Flight.Phase.Current != flightphase.TaxiOut.Index() {
+		t.Fatalf("expected current phase to be taxi out (%d), got %d", flightphase.TaxiOut.Index(), ac.Flight.Phase.Current)
+	}
+	if ac.Flight.Phase.Previous != ac.Flight.Phase.Current {
+		t.Fatalf("expected previous phase to be committed to current after transition, got prev=%d current=%d", ac.Flight.Phase.Previous, ac.Flight.Phase.Current)
 	}
 }

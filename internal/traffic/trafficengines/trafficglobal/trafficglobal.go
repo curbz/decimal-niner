@@ -49,6 +49,7 @@ type TrafficGlobal struct {
 	FlightPlanPath string
 	AircraftMap    map[string]*atc.Aircraft
 	aircraftMu     sync.RWMutex
+	initialized    bool
 }
 
 func New(cfgPath string) (atc.TrafficEngine, error) {
@@ -181,6 +182,9 @@ func (tg *TrafficGlobal) SetATCService(atcService *atc.Service) {
 
 // Enrich will apply additional data to the aircraft and should be called by the ATC Service on aircraft phase change
 func (e *TrafficGlobal) Enrich(ac *atc.Aircraft, ap *atc.Airport) {
+	if ac == nil || ap == nil || ac.Flight.AssignedRunway == nil {
+		return
+	}
 
 	switch flightphase.FlightPhase(ac.Flight.Phase.Current) {
 	case flightphase.Final, flightphase.Braking, flightphase.TaxiIn:
@@ -261,6 +265,10 @@ func (tg *TrafficGlobal) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref
 	if datarefs == nil {
 		return
 	}
+	if tg.AtcService == nil {
+		logger.Log.Error("cannot update TrafficGlobal aircraft before the ATC service is set")
+		return
+	}
 
 	tg.aircraftMu.Lock()
 	defer tg.aircraftMu.Unlock()
@@ -296,6 +304,9 @@ func (tg *TrafficGlobal) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref
 			logger.Log.Error("error: flight number dataref has invalid type")
 		}
 	}
+
+	now := tg.AtcService.GetCurrentZuluTime()
+	updated := make([]*atc.Aircraft, 0, len(tailNumbers))
 
 	for index, tailNumber := range tailNumbers {
 		flightNum := 0
@@ -345,7 +356,42 @@ func (tg *TrafficGlobal) HandleAircraftData(datarefs map[int]*xpapimodel.Dataref
 			continue
 		}
 		aircraft.Flight.Position = atc.Position{Lat: latF, Long: lngF, Altitude: altF * 3.28084, Heading: hdgF}
+
+		// optional: parking information may not always be present
+		parking, err := getDataRefValue(datarefs, simdata.DRTrafficEngineAIParking, index)
+		if err == nil {
+			if p, ok := parking.(string); ok {
+				aircraft.Flight.AssignedParkingName = p
+			}
+		}
+
+		// optional: runway information may not always be present
+		runway, err := getDataRefValue(datarefs, simdata.DRTrafficEngineAIRunway, index)
+		if err == nil {
+			if r, ok := runway.(string); ok {
+				aircraft.Flight.AssignedRunwayName = r
+			}
+		}
+
+		updated = append(updated, aircraft)
 	}
+
+	for _, aircraft := range updated {
+		if !tg.initialized {
+			aircraft.Flight.Phase.Previous = aircraft.Flight.Phase.Current
+			aircraft.Flight.Phase.Transition = now
+			continue
+		}
+		if aircraft.Flight.Phase.Current != aircraft.Flight.Phase.Previous {
+			tg.AtcService.NotifyFlightPhaseChange(aircraft)
+			aircraft.Flight.Phase.Previous = aircraft.Flight.Phase.Current
+			aircraft.Flight.Phase.Transition = now
+		} else {
+			tg.CheckForSubPhaseChange(aircraft)
+		}
+	}
+
+	tg.initialized = true
 }
 
 func (tg *TrafficGlobal) ServeRadarFrame(radarSrv *server.RadarServer) {
