@@ -176,3 +176,72 @@ func TestReciprocal(t *testing.T) {
 		t.Errorf("Fail 18")
 	}
 }
+
+func TestAssignRunwayAccessPoint_NoParkingSpot_DoesNotPanic(t *testing.T) {
+	s := &Service{}
+	ac := &Aircraft{
+		Registration: "TEST123",
+		Flight: Flight{
+			AssignedRunwayName: "09",
+		},
+	}
+	ap := &Airport{
+		ICAO: "TEST",
+		Runways: map[string]*Runway{
+			"09": {
+				Name: "09",
+				DepartureAccess: map[string]*AccessPoint{
+					"A": {Name: "A", Coord: Coordinate{Lat: 51.0, Lon: -0.1}},
+				},
+			},
+		},
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("AssignRunwayAccessPoint panicked: %v", r)
+		}
+	}()
+
+	s.AssignRunwayAccessPoint(ac, ap, DEPARTURE_CONTEXT)
+
+	if ac.Flight.DepartureAccess != nil {
+		t.Fatalf("expected no departure access when parking spot is missing")
+	}
+}
+
+func TestAssignRunwayAccessPoint_EmptyAccessMap_DoesNotPanic(t *testing.T) {
+	s := &Service{}
+	ac := &Aircraft{
+		Registration: "TEST456",
+		Flight: Flight{
+			AssignedRunwayName: "27",
+			AssignedParkingSpot: &ParkingSpot{
+				Name: "G1",
+				Lat:  51.0,
+				Lon:  -0.1,
+			},
+		},
+	}
+	ap := &Airport{
+		ICAO: "TEST",
+		Runways: map[string]*Runway{
+			"27": {
+				Name:            "27",
+				DepartureAccess: map[string]*AccessPoint{},
+			},
+		},
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("AssignRunwayAccessPoint panicked: %v", r)
+		}
+	}()
+
+	s.AssignRunwayAccessPoint(ac, ap, DEPARTURE_CONTEXT)
+
+	if ac.Flight.DepartureAccess != nil {
+		t.Fatalf("expected no departure access when runway access map is empty")
+	}
+}

@@ -300,6 +300,10 @@ func (s *Service) AssignSTAR(ac *Aircraft, airport *Airport, arrRwy *Runway) {
 // assignRunwayAccessPoint assigns the runway access or exit point depending on whether the arrOrDep flag
 // is set to arrival (0) or departure (1)
 func (s *Service) AssignRunwayAccessPoint(ac *Aircraft, ap *Airport, arrOrDep int) {
+	if ac == nil || ap == nil {
+		util.LogErrWithLabel("ATC", "unable to assign runway access: nil aircraft or airport")
+		return
+	}
 
 	minDistToGate := math.MaxFloat64
 	var selected *AccessPoint
@@ -325,7 +329,21 @@ func (s *Service) AssignRunwayAccessPoint(ac *Aircraft, ap *Airport, arrOrDep in
 		accessMap = rwy.DepartureAccess
 	}
 
+	if len(accessMap) == 0 {
+		util.LogWarnWithLabel(ac.Registration, "unable to assign runway access - runway %s has no %s access points",
+			rwy.Name, map[bool]string{true: "arrival", false: "departure"}[arrOrDep == ARRIVAL_CONTEXT])
+		return
+	}
+
+	if spot == nil {
+		util.LogWarnWithLabel(ac.Registration, "unable to assign runway access - no assigned parking spot")
+		return
+	}
+
 	for _, access := range accessMap {
+		if access == nil {
+			continue
+		}
 		// Which of these qualified entries is closest to our parking position?
 		dist := geometry.DistNM(spot.Lat, spot.Lon, access.Coord.Lat, access.Coord.Lon)
 		if dist < minDistToGate {
@@ -338,6 +356,10 @@ func (s *Service) AssignRunwayAccessPoint(ac *Aircraft, ap *Airport, arrOrDep in
 		ac.Flight.ArrivalAccess = selected
 	} else {
 		ac.Flight.DepartureAccess = selected
+	}
+
+	if selected == nil {
+		util.LogWarnWithLabel(ac.Registration, "unable to assign runway access - no valid access points")
 	}
 
 }

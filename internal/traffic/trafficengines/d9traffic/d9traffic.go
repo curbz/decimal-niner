@@ -484,24 +484,11 @@ func (e *D9TrafficEngine) assignPhaseInitialAltitude(ac *atc.Aircraft, phase int
 }
 
 func (e *D9TrafficEngine) CheckForSubPhaseChange(ac *atc.Aircraft) {
-
-	// if last check position has not yet been set, set it now so that we have something to compare against and return
-	if ac.Flight.LastCheckedPosition.Lat == 0 && ac.Flight.LastCheckedPosition.Long == 0 {
-		ac.Flight.LastCheckedPosition = ac.Flight.Position
-		return
-	}
-
-	switch flightphase.FlightPhase(ac.Flight.Phase.Current) {
-	case flightphase.Cruise:
-		// check for possible sector change
-		e.CheckForCruiseSectorChange(ac)
-		// check for TOD
-		e.CheckForTOD(ac)
-	}
+	e.CommonTrafficEngine.CheckForSubPhaseChange(ac, e.CheckForTOD)
 }
 
 func (e *D9TrafficEngine) CheckForTOD(ac *atc.Aircraft) {
-	//NOOP
+	//NOOP - check for TOD is handled by the D9TrafficEngine's cruise update and TOD detection logic
 }
 
 func getActiveAircraftKey(ac *atc.Aircraft) string {
@@ -583,32 +570,12 @@ func (e *D9TrafficEngine) updateActiveAircraft() {
 				} else {
 					ac.Flight.TargetHeading = geometry.NormalizeHeading(ac.Flight.TargetHeading + collisionManeuverHeadingOffset)
 				}
-				e.triggerPhrase(ac)
+				// trigger traffic collision avoidance phrase ("traffic_alert")
+				e.notifyFlightSubphase(ac)
 				e.advanceCollisionManeuver(ac, currSimZTime)
 				continue
 			}
 		}
-
-		//TODO: change to using a distance radius
-		// if airport is not relevant to the user's current context, skip it
-		// if airport != nil {
-		// 	isRelevant := false
-		// 	for _, icao := range relevantICAOs {
-		// 		if icao == airport.ICAO {
-		// 			isRelevant = true
-		// 			break
-		// 		}
-		// 	}
-		// 	if !isRelevant {
-		// 		util.LogWithLabel(ac.Registration, "skipping update - target icao of %s is no longer related to the user's current context: %v",
-		// 			airport.ICAO, relevantICAOs)
-		// 		//TODO: consider what to do -terminate tracking?
-		// 		continue
-		// 	}
-		// } else {
-		// 	util.LogWarnWithLabel(ac.Registration, "skipping update - target icao not found", targetICAO)
-		// 	continue
-		// }
 
 		switch flightphase.FlightPhase(ac.Flight.Phase.Current) {
 		case flightphase.Unknown:
@@ -1988,11 +1955,13 @@ func (e *D9TrafficEngine) updateCruisePosition(ac *atc.Aircraft) {
 	}
 
 	// 7. Dynamic Radio Phrase Communications Trigger for TOD crossing points
+	//    This is effectively D9Traffic's CheckForTOD function (which is implemented as a NOOP in order to satisfy the interface contract).
+	//    The actual TOD trigger is handled here in the cruise position update loop.
 	if inDescent && !ac.Flight.ClearedTOD && descentProgress < 0.05 {
 		ac.Flight.ClearedTOD = true
 		util.LogWithLabel(ac.Registration, "TOD reached at %0.2f NM from target - beginning descent from cruise altitude of %0.2f to target entry altitude of %0.2f over the next %0.2f NM",
 			distToTarget, cruiseAlt, targetAlt, requiredDescentDist)
-		e.triggerPhrase(ac)
+		e.notifyFlightSubphase(ac)
 	}
 
 	ac.Flight.TargetHeading = targetHeading
@@ -2000,13 +1969,18 @@ func (e *D9TrafficEngine) updateCruisePosition(ac *atc.Aircraft) {
 
 }
 
-func (e *D9TrafficEngine) triggerPhrase(ac *atc.Aircraft) {
+func (e *D9TrafficEngine) notifyFlightSubphase(ac *atc.Aircraft) {
+	// make a snaphot copy of aircraft current state and pass this snapshot into the phrase generation process.
+	// it is safer to do it here rather than in the go routine as there would be a small chance that
+	// the aircraft could get updated concurrently during the deep copy process if this statement was
+	// placed within the go routine.
 	v := deepcopy.Copy(ac)
 	if acSnap, ok := v.(*atc.Aircraft); ok {
 		util.GoSafe(func() {
-			acSnap.Flight.Comms.Controller = e.AtcService.AssignController(acSnap)
+			acSnap.Flight.Comms.Controller = e.AtcService.AssignController(acSnap, acSnap.Flight.Phase.Current)
 			if acSnap.Flight.Comms.Controller != nil {
 				e.AtcService.Transmit(e.AtcService.UserState, acSnap)
+				ac.Flight.Comms.Controller = acSnap.Flight.Comms.Controller
 			}
 		})
 	} else {
@@ -2048,7 +2022,8 @@ func (e *D9TrafficEngine) reassignHoldStack(h *atc.Hold) {
 		tgtAlt := float64(h.MinAlt + (i * 1000))
 		ac.Flight.TargetAltitude = tgtAlt
 		if ac.Flight.Holding.TargetHoldAlt != tgtAlt {
-			e.triggerPhrase(ac)
+			// trigger hold altitude change phrase ("holding_level_change")
+			e.notifyFlightSubphase(ac)
 		}
 		ac.Flight.Holding.TargetHoldAlt = tgtAlt
 	}
@@ -2335,7 +2310,8 @@ func (e *D9TrafficEngine) SetLocalizerInterceptHeading(ac *atc.Aircraft, rwyLat,
 	targetHeading = geometry.CalculateBearing(acLat, acLong, targetLat, targetLong)
 	ac.Flight.TargetHeading = targetHeading
 	if ac.Flight.FinalInterceptTickCount == 2 {
-		e.triggerPhrase(ac)
+		// trigger intercept subphase phrase ("intercept_final")
+		e.notifyFlightSubphase(ac)
 	}
 
 	// Smoothly track heading changes using a standard rate turn threshold (3 deg/sec)

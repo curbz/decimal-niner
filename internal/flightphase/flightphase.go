@@ -62,4 +62,5 @@ type Phase struct {
 	TotalDuration           time.Duration // used by d9traffic to record total duration of current phase
 	InitialAltitude         float64       // used by d9traffic for altitude calculations on phase changes
 	PositionComplete        bool          // set by position-driven updaters when the aircraft has reached the target for the phase
+	End                     bool          // flag to denote that the phase has ended and the aircraft is transitioning to the next phase
 }

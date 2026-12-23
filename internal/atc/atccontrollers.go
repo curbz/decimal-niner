@@ -222,11 +222,11 @@ func parseATCdatFiles(path string, isRegion bool, requiredICAOs map[string]bool)
 	return list, nil
 }
 
-func (s *Service) AssignController(ac *Aircraft) *Controller {
+func (s *Service) AssignController(ac *Aircraft, phase int) *Controller {
 
 	// Identify AI's intended facility
 	searchICAO := getAirportICAObyPhaseClass(ac)
-	phaseFacility := atcFacilityByPhaseMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
+	phaseFacility := atcFacilityByPhaseMap[flightphase.FlightPhase(phase)]
 
 	aiFac := s.locateController(
 		ac.Registration,

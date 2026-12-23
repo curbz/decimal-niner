@@ -13,6 +13,7 @@ import (
 	"github.com/curbz/decimal-niner/pkg/geometry"
 	"github.com/curbz/decimal-niner/pkg/util"
 	"github.com/mohae/deepcopy"
+	"github.com/sirupsen/logrus"
 )
 
 // +----------------------------------------------------------------------------------------+
@@ -196,14 +197,32 @@ func (s *Service) NotifyFlightPhaseChange(ac *Aircraft) {
 		util.LogWarnWithLabel(ac.Registration, "failed to deepcopy aircraft snapshot; skipping async phrase generation")
 		return
 	}
+	// second copy for phase end transmission
+	v = deepcopy.Copy(ac)
+	acSnapEnd, ok := v.(*Aircraft)
+	if !ok {
+		util.LogWarnWithLabel(ac.Registration, "failed to deepcopy aircraft snapshot; skipping async phrase generation")
+		return
+	}
 
 	util.GoSafe(func() {
-		// +-----------------------------------------------------------------+
-		// | Only use acSnap to reference the aircraft within the go routine |
-		// +-----------------------------------------------------------------+
-		acSnap.Flight.Comms.Controller = s.AssignController(acSnap)
+		// +----------------------------------------------------------------------+
+		// | Only use deep copies to reference the aircraft within the go routine |
+		// +----------------------------------------------------------------------+
+		if acSnapEnd.Flight.Comms.Controller == nil {
+			acSnapEnd.Flight.Comms.Controller = s.AssignController(acSnapEnd, acSnapEnd.Flight.Phase.Previous)
+		}
+		if acSnapEnd.Flight.Comms.Controller != nil {
+			acSnapEnd.Flight.Phase.End = true
+			util.LogWithLabelAndLevel("TRACE", logrus.InfoLevel, "%s Transmit end of phase", acSnapEnd.Registration)
+			s.Transmit(s.UserState, acSnapEnd)
+		}
+		acSnap.Flight.Comms.Controller = s.AssignController(acSnap, acSnap.Flight.Phase.Current)
 		if acSnap.Flight.Comms.Controller != nil {
+			util.LogWithLabelAndLevel("TRACE", logrus.InfoLevel, "%s Transmit start of phase", acSnap.Registration)
 			s.Transmit(s.UserState, acSnap)
+			// update current controller
+			ac.Flight.Comms.Controller = acSnap.Flight.Comms.Controller
 		}
 	})
 }
@@ -228,15 +247,42 @@ func (s *Service) NotifyCruisePositionChange(ac *Aircraft) {
 		util.LogWithLabel(ac.Registration, "Handoff from %s to %s", ac.Flight.Comms.Controller.Name, ac.Flight.Comms.NextController.Name)
 		// creat snapshot of aircraft state for phrase generation
 		v := deepcopy.Copy(ac)
-		acSnap, ok := v.(*Aircraft)
+		acSnapExitSector, ok := v.(*Aircraft)
 		if !ok {
-			util.LogWarnWithLabel(ac.Registration, "failed to deepcopy aircraft snapshot for cruise handoff; skipping phrase generation")
-		} else {
-			//TODO: should this not be done in a Gosafe call as per NotifyPhaseChange?
-			acSnap.Flight.Comms.CruiseHandoff = HandoffExitSector
-			// send to phrase generation
-			s.Transmit(s.UserState, acSnap)
+			util.LogWarnWithLabel(ac.Registration, "failed to deepcopy aircraft snapshot for cruise sector handoff; skipping phrase generation")
+			return
 		}
+		v = deepcopy.Copy(ac)
+		acSnapEnterSector, ok := v.(*Aircraft)
+		if !ok {
+			util.LogWarnWithLabel(ac.Registration, "failed to deepcopy aircraft snapshot for cruise sector handoff; skipping phrase generation")
+			return
+		}
+		util.GoSafe(func() {
+			acSnapExitSector.Flight.Comms.CruiseHandoff = HandoffExitSector
+			// trigger cruise sector handoff phrase generation
+			s.Transmit(s.UserState, acSnapExitSector)
+			// we don't actually detect entry to sector, this is forced after sector exit is detected (see HandoffExitSector case)
+			util.LogWithLabel(ac.Registration, "Processing handoff exit sector scenario for controller %s", acSnapExitSector.Flight.Comms.Controller.Name)
+
+			// select next controller's first listed frequency
+			if len(acSnapEnterSector.Flight.Comms.NextController.Freqs) == 0 {
+				util.LogErrWithLabel(acSnapEnterSector.Registration, "No frequencies for next controller")
+				return
+			}
+
+			util.GoSafe(func() {
+				// pause, then simulate the aircraft entering the new sector as this is not actually detected
+				time.Sleep(15 * time.Second)
+				acSnapEnterSector.Flight.Comms.Controller = acSnapEnterSector.Flight.Comms.NextController
+				acSnapEnterSector.Flight.Comms.NextController = nil
+				acSnapEnterSector.Flight.Comms.CruiseHandoff = HandoffEnterSector
+				util.LogWithLabel(ac.Registration, "Processing handoff enter sector scenario for controller %s", acSnapExitSector.Flight.Comms.Controller.Name)
+				// transmit but note that the user may not hear the entry exchange if they are not tuned to the same frequency
+				s.Transmit(s.UserState, ac)
+			})
+		})
+
 		// update current controller
 		ac.Flight.Comms.Controller = ac.Flight.Comms.NextController
 	}
