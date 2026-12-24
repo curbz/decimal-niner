@@ -1,6 +1,8 @@
 package atc
 
 import (
+	"encoding/json"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -503,6 +505,53 @@ func TestCleanPhrase(t *testing.T) {
 				t.Fatalf("cleanPhrase(%q) = %q; want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDetermineAltClearanceUnconstrainedSTAR(t *testing.T) {
+	s := &Service{}
+	ap := &Airport{ICAO: "EGBB", Elevation: 328}
+	ac := &Aircraft{Registration: "TEST"}
+	ac.Flight.ClearedTOD = true
+	ac.Flight.AssignedSTAR = &Procedure{Entry: &ProcedureFix{}, Exit: &ProcedureFix{}}
+	ac.Flight.TargetAltitude = 24151
+
+	ac.Flight.Phase.Current = flightphase.Cruise.Index()
+	if got := s.determineAltClearance(ac, ap, nil); got != 24151 {
+		t.Errorf("cruise: got %d, want engine target 24151", got)
+	}
+
+	ac.Flight.Phase.Current = flightphase.Arrival.Index()
+	if got := s.determineAltClearance(ac, ap, nil); got < 1000 {
+		t.Errorf("arrival: got %d, want an altitude well above field elevation", got)
+	}
+}
+
+func TestAirlineAliasesAreUnambiguous(t *testing.T) {
+	data, err := os.ReadFile("resources/airlines.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var airlines map[string]*AirlineInfo
+	if err := json.Unmarshal(data, &airlines); err != nil {
+		t.Fatal(err)
+	}
+
+	names := make(map[string]bool)
+	for _, a := range airlines {
+		names[a.AirlineName] = true
+	}
+	aliases := make(map[string]string)
+	for icao, a := range airlines {
+		for _, alias := range a.Aliases {
+			if names[alias] || aliases[alias] != "" {
+				t.Errorf("alias %q of %s is already in use", alias, icao)
+			}
+			aliases[alias] = icao
+		}
+	}
+	if aliases["Jet2"] != "EXS" {
+		t.Errorf("Jet2: got %q, want EXS", aliases["Jet2"])
 	}
 }
 

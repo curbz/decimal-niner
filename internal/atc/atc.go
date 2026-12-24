@@ -195,6 +195,9 @@ func New(cfgPath string, fScheds map[string][]flightplan.ScheduledFlight, requir
 	for icao, info := range airlinesData {
 		info.ICAO = icao
 		airlineByName[info.AirlineName] = info
+		for _, alias := range info.Aliases {
+			airlineByName[alias] = info
+		}
 		airlineCodesByCountry[info.CountryCode] = append(airlineCodesByCountry[info.CountryCode], icao)
 	}
 	logger.Log.Infof("Airlines loaded successfully (%d)", len(airlinesData))

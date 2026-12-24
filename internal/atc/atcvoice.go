@@ -154,20 +154,7 @@ func (s *Service) startComms() {
 			// - "traffic_alert_resolution": when ac.Flight.ActiveManeuver is not nil and ac.Flight.ActiveManeuver.Resolved is true, indicating the aircraft has completed a collision avoidance maneuver
 			// - "holding_level_change": when ac.Flight.Holding is not nil and ac.Flight.Holding.ArrivedAtHoldFix is true and ac.Flight.TargetAltitude is not equal to ac.Flight.Holding.TargetHoldAlt, indicating the aircraft has arrived at the hold fix and is changing altitude to the assigned holding altitude
 
-			// cruise sector handoffs
-			if ac.Flight.Comms.CruiseHandoff != NoHandoff {
-				switch ac.Flight.Comms.CruiseHandoff {
-				case HandoffEnterSector:
-					phraseKey = "cruise_sector_entry"
-				case HandoffExitSector:
-					phraseKey = "cruise_sector_exit"
-				}
-			}
-
-			// "cruise_tod" detection
-			if fp == flightphase.Cruise && ac.Flight.ClearedTOD {
-				phraseKey = "cruise_tod"
-			}
+			phraseKey = cruisePhraseKey(phraseKey, fp, ac)
 
 			// "intercept_final" detection
 			if fp == flightphase.Approach && ac.Flight.FinalInterceptTickCount == 2 {
@@ -1020,15 +1007,24 @@ func (s *Service) determineAltClearance(ac *Aircraft, ap *Airport, rwy *Runway) 
 			clearance = ac.Flight.CruiseAlt
 			// if past TOD, set to assigned STAR entry ALT or 10,000
 			if ac.Flight.ClearedTOD {
+				clearance = 0
 				if ac.Flight.AssignedSTAR != nil {
 					clearance = ac.Flight.AssignedSTAR.Entry.ConstraintAlt
-				} else {
+				}
+				// a STAR fix may have no constraint - use the traffic engine's descent target if it has one
+				if clearance == 0 {
+					clearance = int(ac.Flight.TargetAltitude)
+				}
+				if clearance == 0 {
 					clearance = int(GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), ap))
 				}
 			}
 		case flightphase.Arrival.Index():
 			if ac.Flight.AssignedSTAR != nil {
 				clearance = ac.Flight.AssignedSTAR.Exit.ConstraintAlt
+			}
+			if clearance == 0 {
+				clearance = int(GetElevationAdjustedAltitude(constants.DefaultArrivalExitApproachEntryAltFt, ap, rwy, 500))
 			}
 		case flightphase.Holding.Index():
 			holding := ac.Flight.Holding
@@ -1288,6 +1284,21 @@ func toPhonetics(s string) string {
 	return strings.TrimSpace(result.String())
 }
 
+// A persistent TOD clearance must not mask a distinct sector handoff event.
+func cruisePhraseKey(phraseKey string, phase flightphase.FlightPhase, ac *Aircraft) string {
+	if phase == flightphase.Cruise && ac.Flight.ClearedTOD {
+		phraseKey = "cruise_tod"
+	}
+	switch ac.Flight.Comms.CruiseHandoff {
+	case HandoffEnterSector:
+		return "cruise_sector_entry"
+	case HandoffExitSector:
+		return "cruise_sector_exit"
+	default:
+		return phraseKey
+	}
+}
+
 // generateHandoffPhrase creates a controller handoff phrase and automatically includes valediction (based on configured factor)
 func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 
@@ -1295,8 +1306,12 @@ func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 	nextController := ac.Flight.Comms.NextController
 
 	if nextController == nil {
-		// Identify the 'Next Role' based on the new phase
-		nextRole, exists := handoffMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
+		// Identify the 'Next Role' based on the phase
+		fp := ac.Flight.Phase.Current
+		if ac.Flight.Phase.End {
+			fp = ac.Flight.Phase.Previous
+		}
+		nextRole, exists := handoffMap[flightphase.FlightPhase(fp)]
 		if !exists {
 			return ""
 		}
@@ -1321,6 +1336,10 @@ func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 	}
 
 	// select controller's first listed frequency
+	if len(nextController.Freqs) == 0 {
+		util.LogWarnWithLabel(ac.Registration, "no frequencies for next controller %s (%s)", nextController.Name, nextController.ICAO)
+		return ""
+	}
 	freqStr := formatFrequency(nextController.Freqs[0])
 
 	// if next role is approach or cruise, include the facility name

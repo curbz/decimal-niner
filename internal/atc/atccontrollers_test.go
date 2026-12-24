@@ -3,6 +3,8 @@ package atc
 import (
 	"os"
 	"testing"
+
+	"github.com/curbz/decimal-niner/internal/flightphase"
 )
 
 func TestLocateController(t *testing.T) {
@@ -279,6 +281,19 @@ func TestUnicomFallbackLogic(t *testing.T) {
 	m = s.locateController("Fairoaks Tower", 0, 3, lat, lon, 1000, "EGTF")
 	if m == nil || m.RoleID != 3 || m.ICAO != "EGTF" {
 		t.Errorf("Expected Tower (Role 3) for Fairoaks, got %v", m)
+	}
+}
+
+func TestAssignControllerUnmappedPhase(t *testing.T) {
+	s := &Service{
+		Controllers: []*Controller{{Name: "Unicom", RoleID: 0, IsPoint: true, Lat: 51.35, Lon: -0.56}},
+		Airports:    map[string]*Airport{},
+	}
+	ac := &Aircraft{Registration: "TEST"}
+	ac.Flight.Position = Position{Lat: 51.35, Long: -0.56}
+
+	if got := s.AssignController(ac, flightphase.Unknown.Index()); got != nil {
+		t.Errorf("expected nil for unknown phase, got %s", got.Name)
 	}
 }
 

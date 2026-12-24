@@ -37,8 +37,8 @@
       { "initiator": "atc", "atc": "{$CALLSIGN}, {@SID(true)}" }
   ],
   "cruise": [
-    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger, {@BARO}.{NOREADBACK}" },
-    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}. {@TURBULENCE}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger. {NOREADBACK}" },
+    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}, {@TURBULENCE}." },
     { "initiator": "atc", "pilot": "maintaining altitude {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, maintain current altitude. {@TURBULENCE}" },
     { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, affirm, radar contact. {@TURBULENCE} {NOREADBACK}" }
   ],
@@ -46,13 +46,13 @@
     { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}, {@VALEDICTION}." }
   ],
   "cruise_sector_entry": [
-    { "initiator": "pilot", "pilot": "{$FACILITY}, {$CALLSIGN}, {$ALTITUDE}.", "atc": "{$CALLSIGN} , {$FACILITY} identified" }
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {$ALTITUDE}.", "atc": "{$CALLSIGN} , {$FACILITY} Center identified" }
   ],
   "cruise_tod": [
     { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALT_CLEARANCE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
   ],
   "arrival": [
-      { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}" }
+      { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}. {@BARO}" }
   ],
   "holding": [
     { "initiator": "atc", "atc": "{$CALLSIGN}, hold [at] {@HOLD_FIX}, standard turns, {@ALT_CLEARANCE}." },
