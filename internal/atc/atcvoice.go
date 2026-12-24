@@ -1306,13 +1306,10 @@ func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 	nextController := ac.Flight.Comms.NextController
 
 	if nextController == nil {
-		// Identify the 'Next Role' based on the phase
-		fp := ac.Flight.Phase.Current
-		if ac.Flight.Phase.End {
-			fp = ac.Flight.Phase.Previous
-		}
+		// Identify the 'Next Role' based on the phase - even for end of phase scenarios, we still use the current phase to determine
+		// the contact information as this is the next controller
 		var exists bool
-		nextRole, exists = handoffMap[flightphase.FlightPhase(fp)]
+		nextRole, exists = handoffMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
 		if !exists {
 			return ""
 		}
