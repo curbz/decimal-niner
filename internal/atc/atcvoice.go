@@ -1311,7 +1311,8 @@ func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 		if ac.Flight.Phase.End {
 			fp = ac.Flight.Phase.Previous
 		}
-		nextRole, exists := handoffMap[flightphase.FlightPhase(fp)]
+		var exists bool
+		nextRole, exists = handoffMap[flightphase.FlightPhase(fp)]
 		if !exists {
 			return ""
 		}

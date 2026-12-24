@@ -369,6 +369,33 @@ func TestGenerateHandoffPhraseAndValediction(t *testing.T) {
 	}
 }
 
+func TestGenerateParkedHandoffUsesGround(t *testing.T) {
+	ground := &Controller{
+		Name: "Heathrow Ground", ICAO: "EGLL", RoleID: 2,
+		IsPoint: true, Lat: 51.4706, Lon: -0.4522, Freqs: []int{121900},
+	}
+	s := &Service{
+		Config:       &config{},
+		Controllers:  []*Controller{ground},
+		DataProvider: mockDP{LocalSecs: float64(10 * 3600)},
+		Airports: map[string]*Airport{
+			"EGLL": {ICAO: "EGLL", Lat: 51.4706, Lon: -0.4522, Controllers: []*Controller{ground}},
+		},
+	}
+	s.Config.ATC.Voices.HandoffValedictionFactor = 1
+
+	ac := &Aircraft{Flight: Flight{
+		Origin:   "EGLL",
+		Position: Position{Lat: 51.4706, Long: -0.4522},
+		Phase:    flightphase.Phase{Class: flightclass.PreflightParked, Current: flightphase.Parked.Index()},
+	}}
+
+	got := s.generateHandoffPhrase(ac)
+	if !strings.Contains(got, "Ground") || strings.Contains(got, "Unicom") {
+		t.Fatalf("parked handoff = %q; want Ground, not Unicom", got)
+	}
+}
+
 func TestGenerateValedictionTableDriven(t *testing.T) {
 	tests := []struct {
 		name string
