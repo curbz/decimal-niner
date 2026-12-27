@@ -99,6 +99,59 @@ func TestFindInProgressCruiseSchedules_RouteOutsideRadiusFiltered(t *testing.T) 
 	}
 }
 
+func TestSpawnArrivalTraffic_RespectsMonitoringRadius(t *testing.T) {
+	baseTime := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	departure := baseTime.Add(-60 * time.Minute)
+	arrival := baseTime.Add(90 * time.Minute)
+	rwy := &atc.Runway{Name: "32", Heading: 320, Length: 2250, Lat: 53.86, Lon: -1.65}
+
+	cases := []struct {
+		name    string
+		radius  float64
+		spawned int
+	}{
+		{"outside radius", 10, 0},
+		{"inside radius", 2000, 1},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestEngine(baseTime)
+			e.AtcService.SyncSimTime(baseTime, time.Now()) // pin sim time to baseTime
+			e.MonitoringRadiusNM = tc.radius
+			e.ActiveAircraft = make(map[string]*atc.Aircraft)
+			e.AirportConfig = map[string]ActiveRunwaySet{"EGNM": {Arrival: rwy}}
+			e.AtcService.UserState.Position = atc.Position{Lat: 51.47, Long: -0.45}
+			e.AtcService.AirlineByName = map[string]*atc.AirlineInfo{
+				"Test Air": {ICAO: "TST", AirlineName: "Test Air", Callsign: "Tester", CountryCode: "EG"},
+			}
+			e.AtcService.Airports = map[string]*atc.Airport{
+				"LEIB": {ICAO: "LEIB", Lat: 38.87, Lon: 1.37},
+				"EGNM": {ICAO: "EGNM", Lat: 53.86, Lon: -1.66},
+			}
+
+			e.spawnArrivalTraffic(&flightplan.ScheduledFlight{
+				AircraftRegistration: "TESTARR",
+				AirlineName:          "Test Air",
+				Number:               263,
+				IcaoOrigin:           "LEIB",
+				IcaoDest:             "EGNM",
+				DepartureDayOfWeek:   int(departure.Weekday()),
+				DepartureHour:        departure.Hour(),
+				DepartureMin:         departure.Minute(),
+				ArrivalDayOfWeek:     int(arrival.Weekday()),
+				ArrivalHour:          arrival.Hour(),
+				ArrivalMin:           arrival.Minute(),
+				CruiseAlt:            320,
+			})
+
+			if len(e.ActiveAircraft) != tc.spawned {
+				t.Fatalf("active aircraft: got %d want %d", len(e.ActiveAircraft), tc.spawned)
+			}
+		})
+	}
+}
+
 func TestRefreshRunwayConfig_DoesNotPanicWithSparseData(t *testing.T) {
 	e := setupMockEngine()
 	e.AirportConfig = make(map[string]ActiveRunwaySet)

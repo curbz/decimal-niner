@@ -1,6 +1,8 @@
 package atc
 
 import (
+	"encoding/json"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -367,6 +369,33 @@ func TestGenerateHandoffPhraseAndValediction(t *testing.T) {
 	}
 }
 
+func TestGenerateParkedHandoffUsesGround(t *testing.T) {
+	ground := &Controller{
+		Name: "Heathrow Ground", ICAO: "EGLL", RoleID: 2,
+		IsPoint: true, Lat: 51.4706, Lon: -0.4522, Freqs: []int{121900},
+	}
+	s := &Service{
+		Config:       &config{},
+		Controllers:  []*Controller{ground},
+		DataProvider: mockDP{LocalSecs: float64(10 * 3600)},
+		Airports: map[string]*Airport{
+			"EGLL": {ICAO: "EGLL", Lat: 51.4706, Lon: -0.4522, Controllers: []*Controller{ground}},
+		},
+	}
+	s.Config.ATC.Voices.HandoffValedictionFactor = 1
+
+	ac := &Aircraft{Flight: Flight{
+		Origin:   "EGLL",
+		Position: Position{Lat: 51.4706, Long: -0.4522},
+		Phase:    flightphase.Phase{Class: flightclass.PreflightParked, Current: flightphase.Parked.Index()},
+	}}
+
+	got := s.generateHandoffPhrase(ac)
+	if !strings.Contains(got, "Ground") || strings.Contains(got, "Unicom") {
+		t.Fatalf("parked handoff = %q; want Ground, not Unicom", got)
+	}
+}
+
 func TestGenerateValedictionTableDriven(t *testing.T) {
 	tests := []struct {
 		name string
@@ -503,6 +532,53 @@ func TestCleanPhrase(t *testing.T) {
 				t.Fatalf("cleanPhrase(%q) = %q; want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDetermineAltClearanceUnconstrainedSTAR(t *testing.T) {
+	s := &Service{}
+	ap := &Airport{ICAO: "EGBB", Elevation: 328}
+	ac := &Aircraft{Registration: "TEST"}
+	ac.Flight.ClearedTOD = true
+	ac.Flight.AssignedSTAR = &Procedure{Entry: &ProcedureFix{}, Exit: &ProcedureFix{}}
+	ac.Flight.TargetAltitude = 24151
+
+	ac.Flight.Phase.Current = flightphase.Cruise.Index()
+	if got := s.determineAltClearance(ac, ap, nil); got != 24151 {
+		t.Errorf("cruise: got %d, want engine target 24151", got)
+	}
+
+	ac.Flight.Phase.Current = flightphase.Arrival.Index()
+	if got := s.determineAltClearance(ac, ap, nil); got < 1000 {
+		t.Errorf("arrival: got %d, want an altitude well above field elevation", got)
+	}
+}
+
+func TestAirlineAliasesAreUnambiguous(t *testing.T) {
+	data, err := os.ReadFile("resources/airlines.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var airlines map[string]*AirlineInfo
+	if err := json.Unmarshal(data, &airlines); err != nil {
+		t.Fatal(err)
+	}
+
+	names := make(map[string]bool)
+	for _, a := range airlines {
+		names[a.AirlineName] = true
+	}
+	aliases := make(map[string]string)
+	for icao, a := range airlines {
+		for _, alias := range a.Aliases {
+			if names[alias] || aliases[alias] != "" {
+				t.Errorf("alias %q of %s is already in use", alias, icao)
+			}
+			aliases[alias] = icao
+		}
+	}
+	if aliases["Jet2"] != "EXS" {
+		t.Errorf("Jet2: got %q, want EXS", aliases["Jet2"])
 	}
 }
 

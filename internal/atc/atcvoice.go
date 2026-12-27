@@ -119,9 +119,18 @@ func (s *Service) startComms() {
 				continue
 			}
 
-			phaseFacility, exists := atcFacilityByPhaseMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
+			var phaseFacility PhaseFacility
+			var fp flightphase.FlightPhase
+			if ac.Flight.Phase.End {
+				fp = flightphase.FlightPhase(ac.Flight.Phase.Previous)
+				util.LogWithLabel("TRACE", "%s voice end of phase", ac.Registration)
+			} else {
+				fp = flightphase.FlightPhase(ac.Flight.Phase.Current)
+				util.LogWithLabel("TRACE", "%s voice start of phase", ac.Registration)
+			}
+			phaseFacility, exists := atcFacilityByPhaseMap[fp]
 			if !exists {
-				util.LogErrWithLabel(ac.Registration, "error: phase facility not found for flight phase %d", ac.Flight.Phase.Current)
+				util.LogErrWithLabel(ac.Registration, "error: phase facility not found for flight phase %v", fp)
 				continue
 			}
 
@@ -137,56 +146,18 @@ func (s *Service) startComms() {
 			// --------------- sub-phase detection ----------------
 
 			// subphases
-			// - cruise sector handoffs: when Flight.Comms.CruiseHandoff is not equal to NoHandoff (default)
+			// - "cruise_sector_exit": when Flight.Comms.CruiseHandoff is HandoffExitSector, indicating the aircraft is exiting the current cruise sector
+			// - "cruise_sector_entry": when Flight.Comms.CruiseHandoff is HandoffEnterSector, indicating the aircraft is entering a new cruise sector
 			// - "cruise_tod": 	when Flight.ClearedTOD is true in cruise phase, indicating the aircraft has passed its top of descent point
 			// - "intercept_final": when Flight.FinalIntercepted is true in approach phase, indicating the aircraft has been cleared to intercept the final approach course
 			// - "traffic_alert": when ac.Flight.ActiveManeuver is not nil, indicating the aircraft is performing a collision avoidance maneuver
 			// - "traffic_alert_resolution": when ac.Flight.ActiveManeuver is not nil and ac.Flight.ActiveManeuver.Resolved is true, indicating the aircraft has completed a collision avoidance maneuver
-			// cruise sector handoffs
-			if ac.Flight.Comms.CruiseHandoff != NoHandoff {
-				//TODO handoff phrases should be defined in phrases.json for maximum flexibility and variety
-				switch ac.Flight.Comms.CruiseHandoff {
-				case HandoffEnterSector:
-					// we don't actually detect entry to sector, this is forced after sector exit is detected (see HandoffExitSector case)
-					util.LogWithLabel(ac.Registration, "Processing handoff enter sector scenario for controller %s", ac.Flight.Comms.Controller.Name)
-					phrase := "{$FACILITY}, {$CALLSIGN} {$ALTITUDE}"
-					s.preparePhrase(phrase, "PILOT", ac)
-					phrase = "{$CALLSIGN} , {$FACILITY} identified"
-					s.preparePhrase(phrase, roleNameMap[phaseFacility.roleId], ac)
-					ac.Flight.Comms.CruiseHandoff = NoHandoff
-				case HandoffExitSector:
-					util.LogWithLabel(ac.Registration, "Processing handoff exit sector scenario for controller %s", ac.Flight.Comms.Controller.Name)
-					// select next controller's first listed frequency
-					if len(ac.Flight.Comms.NextController.Freqs) == 0 {
-						util.LogErrWithLabel(ac.Registration, "No frequencies for next controller")
-						continue
-					}
-					freqStr := formatFrequency(ac.Flight.Comms.NextController.Freqs[0])
-					phrase := fmt.Sprintf("{$CALLSIGN} [contact] %s [on] %s {{$VALEDICTION}}", ac.Flight.Comms.Controller.Name, freqStr)
-					s.preparePhrase(phrase, roleNameMap[phaseFacility.roleId], ac)
-					s.preparePhrase(autoReadback(phrase), "PILOT", ac)
-					util.GoSafe(func() {
-						// in thirty seconds, simulate the aircraft entering the new sector as this is not actually detected
-						time.Sleep(30 * time.Second)
-						ac.Flight.Comms.Controller = ac.Flight.Comms.NextController
-						ac.Flight.Comms.CruiseHandoff = HandoffEnterSector
-						// calling transmit brings us back into this same switch code, but the HandoffEnterSector case will trigger.
-						// note that the user may not hear the entry exchange if they are not tuned to the same frequency
-						s.Transmit(s.UserState, ac)
-					})
-				}
+			// - "holding_level_change": when ac.Flight.Holding is not nil and ac.Flight.Holding.ArrivedAtHoldFix is true and ac.Flight.TargetAltitude is not equal to ac.Flight.Holding.TargetHoldAlt, indicating the aircraft has arrived at the hold fix and is changing altitude to the assigned holding altitude
 
-				// no further processing required, exit
-				continue
-			}
-
-			// "cruise_tod" detection
-			if ac.Flight.Phase.Current == flightphase.Cruise.Index() && ac.Flight.ClearedTOD {
-				phraseKey = "cruise_tod"
-			}
+			phraseKey = cruisePhraseKey(phraseKey, fp, ac)
 
 			// "intercept_final" detection
-			if ac.Flight.Phase.Current == flightphase.Approach.Index() && ac.Flight.FinalInterceptTickCount == 2 {
+			if fp == flightphase.Approach && ac.Flight.FinalInterceptTickCount == 2 {
 				phraseKey = "intercept_final"
 			}
 
@@ -200,15 +171,20 @@ func (s *Service) startComms() {
 			}
 
 			// hold level change detection
-			if flightphase.FlightPhase(ac.Flight.Phase.Current) == flightphase.Holding && ac.Flight.Holding != nil &&
+			if fp == flightphase.Holding && ac.Flight.Holding != nil &&
 				ac.Flight.Holding.ArrivedAtHoldFix && ac.Flight.TargetAltitude != ac.Flight.Holding.TargetHoldAlt {
 				phraseKey = "holding_level_change"
 			}
 			// ----------- end of sub-phase detection --------------
 
+			if ac.Flight.Phase.End {
+				phraseKey = phaseFacility.atcPhase + "_end"
+			}
+			util.LogWithLabel("TRACE", "%s phrase key is %s", ac.Registration, phraseKey)
+
 			exchanges, exists := phraseSource[phraseKey]
 			if !exists || len(exchanges) == 0 {
-				util.LogErrWithLabel(ac.Registration, "error: no phrases found for flight phase %d", ac.Flight.Phase.Current)
+				util.LogWarnWithLabel(ac.Registration, "no phrases found for phrase key %s", phraseKey)
 				continue
 			}
 
@@ -223,7 +199,7 @@ func (s *Service) startComms() {
 				// if not unicom then ATC responds
 				if ac.Flight.Comms.Controller.RoleID != 0 {
 					// randomised 'say again'
-					if IsAirborne(ac.Flight.Phase.Current, true) && rand.Intn(s.Config.ATC.Voices.SayAgainFactor) == 0 && !didSayAgain {
+					if IsAirborne(fp.Index(), true) && rand.Intn(s.Config.ATC.Voices.SayAgainFactor) == 0 && !didSayAgain {
 						// atc asks pilot to repeat request
 						s.preparePhrase("{$CALLSIGN} say again", roleNameMap[phaseFacility.roleId], ac)
 						// pilot repeats phrase
@@ -233,8 +209,7 @@ func (s *Service) startComms() {
 					s.preparePhrase(exchange.ATC, roleNameMap[phaseFacility.roleId], ac)
 					// pilot reads back atc instructions, but not for shutdown to avoid unecessary repetition
 					// also check if read back is explicitly precluded
-					if ac.Flight.Phase.Current != flightphase.Shutdown.Index() &&
-						!strings.Contains(exchange.ATC, "{NOREADBACK}") {
+					if fp != flightphase.Shutdown && !strings.Contains(exchange.ATC, "{NOREADBACK}") {
 						s.preparePhrase(autoReadback(exchange.ATC), "PILOT", ac)
 					}
 				}
@@ -261,13 +236,6 @@ func (s *Service) startComms() {
 					s.preparePhrase(exchange.Pilot, "PILOT", ac)
 				}
 			}
-
-			// if the flight has reached shutdown phase, we can release the voice session immediately as there will be no
-			// further communications and this allows for quicker recycling of voices in busy airspaces.
-			// For other phases we rely on the periodic cleaner to evict stale sessions after a timeout
-			if ac.Flight.Phase.Current == flightphase.Shutdown.Index() {
-				s.VoiceManager.ReleaseSession(ac)
-			}
 		}
 	})
 }
@@ -293,7 +261,7 @@ func (s *Service) SetRadioMute(mute bool) {
 	}
 }
 
-// autoReadback will generate the readback phrase from the original
+// autoReadback will generate the pilot's readback phrase from the original
 // this entails moving {CALLSIGN} from the beginning to the end and
 // removng any text enclosed in square brackets
 func autoReadback(phrase string) string {
@@ -1039,15 +1007,24 @@ func (s *Service) determineAltClearance(ac *Aircraft, ap *Airport, rwy *Runway) 
 			clearance = ac.Flight.CruiseAlt
 			// if past TOD, set to assigned STAR entry ALT or 10,000
 			if ac.Flight.ClearedTOD {
+				clearance = 0
 				if ac.Flight.AssignedSTAR != nil {
 					clearance = ac.Flight.AssignedSTAR.Entry.ConstraintAlt
-				} else {
+				}
+				// a STAR fix may have no constraint - use the traffic engine's descent target if it has one
+				if clearance == 0 {
+					clearance = int(ac.Flight.TargetAltitude)
+				}
+				if clearance == 0 {
 					clearance = int(GetMinSafeAltitude(float64(constants.DefaultDepartureExitCruiseEntryAltFt), ap))
 				}
 			}
 		case flightphase.Arrival.Index():
 			if ac.Flight.AssignedSTAR != nil {
 				clearance = ac.Flight.AssignedSTAR.Exit.ConstraintAlt
+			}
+			if clearance == 0 {
+				clearance = int(GetElevationAdjustedAltitude(constants.DefaultArrivalExitApproachEntryAltFt, ap, rwy, 500))
 			}
 		case flightphase.Holding.Index():
 			holding := ac.Flight.Holding
@@ -1307,36 +1284,69 @@ func toPhonetics(s string) string {
 	return strings.TrimSpace(result.String())
 }
 
+// A persistent TOD clearance must not mask a distinct sector handoff event.
+func cruisePhraseKey(phraseKey string, phase flightphase.FlightPhase, ac *Aircraft) string {
+	if phase == flightphase.Cruise && ac.Flight.ClearedTOD {
+		phraseKey = "cruise_tod"
+	}
+	switch ac.Flight.Comms.CruiseHandoff {
+	case HandoffEnterSector:
+		return "cruise_sector_entry"
+	case HandoffExitSector:
+		return "cruise_sector_exit"
+	default:
+		return phraseKey
+	}
+}
+
 // generateHandoffPhrase creates a controller handoff phrase and automatically includes valediction (based on configured factor)
 func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
-	// Identify the 'Next Role' based on the new phase
-	nextRole, exists := handoffMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
-	if !exists {
-		return ""
+
+	fp := ac.Flight.Phase.Current
+	if ac.Flight.Phase.End {
+		fp = ac.Flight.Phase.Previous
 	}
 
-	// Locate the "Next" controller
-	searchICAO := getAirportICAObyPhaseClass(ac)
-	pos := ac.Flight.Position
-	label := fmt.Sprintf("%s_HANDOFF", ac.Registration)
-	nextController := s.locateController(label,
-		0, nextRole, pos.Lat, pos.Long, pos.Altitude, searchICAO)
+	var nextRole int
+	nextController := ac.Flight.Comms.NextController
 
 	if nextController == nil {
-		util.LogWithLabel(label, "no controller found for handoff: role=%s (%d), searchICAO=%s",
-			roleNameMap[nextRole], nextRole, searchICAO)
-		return ""
+		// Identify the 'Next Role' based on the phase 
+		var exists bool
+		nextRole, exists = handoffMap[flightphase.FlightPhase(fp)]
+		if !exists {
+			return ""
+		}
+
+		// Locate the "Next" controller
+		searchICAO := getAirportICAObyPhaseClass(ac)
+		pos := ac.Flight.Position
+		label := fmt.Sprintf("%s_HANDOFF", ac.Registration)
+		nextController = s.locateController(label,
+			0, nextRole, pos.Lat, pos.Long, pos.Altitude, searchICAO)
+
+		if nextController == nil {
+			util.LogWithLabel(label, "no controller found for handoff: role=%s (%d), searchICAO=%s",
+				roleNameMap[nextRole], nextRole, searchICAO)
+			return ""
+		} else {
+			util.LogWithLabel(label, "controller found: %s %s Role ID: %s (%d)",
+				nextController.Name, nextController.ICAO, roleNameMap[nextController.RoleID], nextController.RoleID)
+		}
 	} else {
-		util.LogWithLabel(label, "controller found: %s %s Role ID: %s (%d)",
-			nextController.Name, nextController.ICAO, roleNameMap[nextController.RoleID], nextController.RoleID)
+		nextRole = nextController.RoleID
 	}
 
 	// select controller's first listed frequency
+	if len(nextController.Freqs) == 0 {
+		util.LogWarnWithLabel(ac.Registration, "no frequencies for next controller %s (%s)", nextController.Name, nextController.ICAO)
+		return ""
+	}
 	freqStr := formatFrequency(nextController.Freqs[0])
 
 	// if next role is approach or cruise, include the facility name
 	facilityName := ""
-	if nextRole == flightphase.Approach.Index() || nextRole == flightphase.Cruise.Index() {
+	if fp == flightphase.Approach.Index() || fp == flightphase.Cruise.Index() {
 		facilityName = nextController.Name
 	}
 

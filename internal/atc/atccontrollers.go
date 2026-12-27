@@ -222,11 +222,16 @@ func parseATCdatFiles(path string, isRegion bool, requiredICAOs map[string]bool)
 	return list, nil
 }
 
-func (s *Service) AssignController(ac *Aircraft) *Controller {
+func (s *Service) AssignController(ac *Aircraft, phase int) *Controller {
 
 	// Identify AI's intended facility
 	searchICAO := getAirportICAObyPhaseClass(ac)
-	phaseFacility := atcFacilityByPhaseMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
+	phaseFacility, ok := atcFacilityByPhaseMap[flightphase.FlightPhase(phase)]
+	if !ok {
+		// the zero value role is Unicom, so an unmapped phase must not be searched
+		util.LogWarnWithLabel(ac.Registration, "no ATC facility role for flight phase %d", phase)
+		return nil
+	}
 
 	aiFac := s.locateController(
 		ac.Registration,

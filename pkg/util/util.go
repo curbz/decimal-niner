@@ -194,7 +194,7 @@ func Max(a, b int) int {
 
 // logs as debug
 func LogDebugWithLabel(label string, msg string, args ...interface{}) {
-	LogWithLabelAndLevel(label, logrus.InfoLevel, msg, args...)
+	LogWithLabelAndLevel(label, logrus.DebugLevel, msg, args...)
 }
 
 // logs as info
@@ -213,6 +213,14 @@ func LogErrWithLabel(label string, msg string, args ...interface{}) {
 }
 
 func LogWithLabelAndLevel(label string, level logrus.Level, msg string, args ...interface{}) {
+	if logger.Log == nil {
+		return
+	}
+
+	if !logger.Log.IsLevelEnabled(level) {
+		return
+	}
+
 	if label == "" {
 		label = "------"
 	}

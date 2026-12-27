@@ -254,7 +254,8 @@ func (e *D9TrafficEngine) advanceCollisionManeuver(ac *atc.Aircraft, currSimZTim
 	// 3. Complete Maneuver: Only clear state when both turn and straight leg phases finish
 	if state.RemainingDegrees <= 0 && state.StraightLegSecRemaining <= 0 {
 		ac.Flight.ActiveManeuver.Resolved = true
-		e.triggerPhrase(ac)
+		// trigger traffic collision resolution phrase generation ("traffic_alert_resolution")
+		e.notifyFlightSubphase(ac)
 		util.LogDebugWithLabel(ac.Registration, "avoidance action complete")
 		ac.Flight.ActiveManeuver = nil
 	}

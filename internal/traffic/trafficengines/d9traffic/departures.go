@@ -399,7 +399,6 @@ func (e *D9TrafficEngine) positionAtOriginParking(ac *atc.Aircraft) {
 		if ac.Flight.AssignedParkingSpot == nil {
 			util.LogWarnWithLabel(ac.Registration, "no suitable parking found at origin airport %s - terminating flight", airport.ICAO)
 			delete(e.ActiveAircraft, getActiveAircraftKey(ac))
-			//TODO consider strategy to prevent spawn re-selection, potentially delete schedule
 			return
 		} else {
 			util.LogWithLabel(ac.Registration, "assigning parking at airport %s to spot %s", airport.ICAO, ac.Flight.AssignedParkingSpot.Name)

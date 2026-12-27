@@ -153,6 +153,14 @@ func (e *D9TrafficEngine) spawnArrivalTraffic(f *flightplan.ScheduledFlight) {
 	minSep := getMinSpawnSeparationNM(sizeClass)
 	e.ensureSafeSpawnPosition(&spawnLat, &spawnLon, minSep)
 
+	// updateActiveAircraft would immediately remove an aircraft outside the radius, only for it to be respawned
+	userPos := e.AtcService.UserState.Position
+	if (userPos.Lat != 0 || userPos.Long != 0) &&
+		geometry.DistNM(userPos.Lat, userPos.Long, spawnLat, spawnLon) > e.monitoringRadiusNM() {
+		util.LogDebugWithLabel(f.AircraftRegistration, "not spawning arrival - position is outside monitoring radius")
+		return
+	}
+
 	newAc := &atc.Aircraft{
 		Registration: f.AircraftRegistration,
 		SizeClass:    sizeClass,

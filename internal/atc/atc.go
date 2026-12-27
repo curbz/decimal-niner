@@ -45,7 +45,7 @@ type ServiceInterface interface {
 	GetUserState() UserState
 	GetWeatherState() *Weather
 	AddFlightPlan(ac *Aircraft, simTime time.Time) bool
-	AssignController(ac *Aircraft) *Controller
+	AssignController(ac *Aircraft, phase int) *Controller
 	SyncSimTime(init time.Time, session time.Time)
 	GetCurrentZuluTime() time.Time
 	SetDataProvider(simdata.SimDataProvider)
@@ -195,6 +195,9 @@ func New(cfgPath string, fScheds map[string][]flightplan.ScheduledFlight, requir
 	for icao, info := range airlinesData {
 		info.ICAO = icao
 		airlineByName[info.AirlineName] = info
+		for _, alias := range info.Aliases {
+			airlineByName[alias] = info
+		}
 		airlineCodesByCountry[info.CountryCode] = append(airlineCodesByCountry[info.CountryCode], icao)
 	}
 	logger.Log.Infof("Airlines loaded successfully (%d)", len(airlinesData))
@@ -288,6 +291,7 @@ func (s *Service) Transmit(userState UserState, ac *Aircraft) {
 			// NON-BLOCKING SEND
 			select {
 			case s.Broadcast <- ac:
+				util.LogWithLabel("TRACE", "%s Broadcasting - end of phase is %v", ac.Registration, ac.Flight.Phase.End)
 				util.LogWithLabel(ac.Registration, "user on same frequency - sending for phrase generation (listen all frequencies is %v)", s.Config.ATC.ListenAllFreqs)
 			default:
 				// drop the message as channel buffer is full

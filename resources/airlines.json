@@ -19,6 +19,7 @@
   },
   "AAL": {
     "airline_name": "American Airlines",
+    "aliases": ["American"],
     "callsign": "American",
     "icao_country_code": "K",
     "tier": "international"
@@ -73,6 +74,7 @@
   },
   "AEE": {
     "airline_name": "Aegean Airlines",
+    "aliases": ["Aegean"],
     "callsign": "Aegean",
     "icao_country_code": "LG",
     "tier": "international"
@@ -103,6 +105,7 @@
   },
   "AHY": {
     "airline_name": "Azerbaijan Airlines",
+    "aliases": ["AZAL Azerbaijan"],
     "callsign": "Azal",
     "icao_country_code": "UB",
     "tier": "international"
@@ -133,6 +136,7 @@
   },
   "ALK": {
     "airline_name": "SriLankan Airlines",
+    "aliases": ["Sri Lankan"],
     "callsign": "Srilankan",
     "icao_country_code": "4R",
     "tier": "international"
@@ -271,6 +275,7 @@
   },
   "BEL": {
     "airline_name": "Brussels Airlines",
+    "aliases": ["Brussels"],
     "callsign": "Bee-Line",
     "icao_country_code": "EB",
     "tier": "international"
@@ -349,6 +354,7 @@
   },
   "CCA": {
     "airline_name": "Air China",
+    "aliases": ["AirChina"],
     "callsign": "Air China",
     "icao_country_code": "Z",
     "tier": "international"
@@ -361,6 +367,7 @@
   },
   "CES": {
     "airline_name": "China Eastern Airlines",
+    "aliases": ["China Eastern"],
     "callsign": "China Eastern",
     "icao_country_code": "Z",
     "tier": "international"
@@ -421,6 +428,7 @@
   },
   "CSN": {
     "airline_name": "China Southern Airlines",
+    "aliases": ["China Southern", "China Southern Cargo"],
     "callsign": "China Southern",
     "icao_country_code": "Z",
     "tier": "international"
@@ -439,6 +447,7 @@
   },
   "DAL": {
     "airline_name": "Delta Air Lines",
+    "aliases": ["Delta"],
     "callsign": "Delta",
     "icao_country_code": "K",
     "tier": "international"
@@ -505,24 +514,28 @@
   },
   "ELY": {
     "airline_name": "El Al",
+    "aliases": ["El Al Israel"],
     "callsign": "El Al",
     "icao_country_code": "LL",
     "tier": "international"
   },
   "ETH": {
     "airline_name": "Ethiopian Airlines",
+    "aliases": ["Ethiopian", "Ethiopian Cargo"],
     "callsign": "Ethiopian",
     "icao_country_code": "HA",
     "tier": "international"
   },
   "ETD": {
     "airline_name": "Etihad Airways",
+    "aliases": ["Etihad"],
     "callsign": "Etihad",
     "icao_country_code": "A6",
     "tier": "international"
   },
   "EVA": {
     "airline_name": "EVA Air",
+    "aliases": ["EVAAir"],
     "callsign": "Eva",
     "icao_country_code": "RC",
     "tier": "international"
@@ -535,12 +548,14 @@
   },
   "EXS": {
     "airline_name": "Jet2.com",
+    "aliases": ["Jet2"],
     "callsign": "Channex",
     "icao_country_code": "EG",
     "tier": "budget"
   },
   "EZY": {
     "airline_name": "EasyJet",
+    "aliases": ["easyJet"],
     "callsign": "Easy",
     "icao_country_code": "EG",
     "tier": "budget"
@@ -559,6 +574,7 @@
   },
   "FDX": {
     "airline_name": "FedEx",
+    "aliases": ["FDX FedEx"],
     "callsign": "Fedex",
     "icao_country_code": "K",
     "tier": "international"
@@ -853,6 +869,7 @@
   },
   "LAN": {
     "airline_name": "LATAM Airlines",
+    "aliases": ["LATAM Cargo"],
     "callsign": "Latam",
     "icao_country_code": "SC",
     "tier": "international"
@@ -913,6 +930,7 @@
   },
   "MEA": {
     "airline_name": "Middle East Airlines",
+    "aliases": ["MEA Middle East Airlines"],
     "callsign": "Cedar Jet",
     "icao_country_code": "OL",
     "tier": "international"
@@ -1069,12 +1087,14 @@
   },
   "QFA": {
     "airline_name": "Qantas",
+    "aliases": ["QANTAS"],
     "callsign": "Qantas",
     "icao_country_code": "Y",
     "tier": "international"
   },
   "QTR": {
     "airline_name": "Qatar Airways",
+    "aliases": ["Qatar", "Qatar Cargo"],
     "callsign": "Qatari",
     "icao_country_code": "OT",
     "tier": "international"
@@ -1141,6 +1161,7 @@
   },
   "SIA": {
     "airline_name": "Singapore Airlines",
+    "aliases": ["Singapore"],
     "callsign": "Singapore",
     "icao_country_code": "WS",
     "tier": "international"
@@ -1189,6 +1210,7 @@
   },
   "SXS": {
     "airline_name": "SunExpress",
+    "aliases": ["Sun Express"],
     "callsign": "Sunexpress",
     "icao_country_code": "TU",
     "tier": "budget"
@@ -1219,6 +1241,7 @@
   },
   "TFL": {
     "airline_name": "TUI fly Netherlands",
+    "aliases": ["TUI Netherlands"],
     "callsign": "Orange",
     "icao_country_code": "EH",
     "tier": "budget"
@@ -1237,6 +1260,7 @@
   },
   "THY": {
     "airline_name": "Turkish Airlines",
+    "aliases": ["Turkish"],
     "callsign": "Turkish",
     "icao_country_code": "LT",
     "tier": "international"
@@ -1273,12 +1297,14 @@
   },
   "UAE": {
     "airline_name": "Emirates",
+    "aliases": ["Emirates SkyCargo"],
     "callsign": "Emirates",
     "icao_country_code": "OM",
     "tier": "international"
   },
   "UAL": {
     "airline_name": "United Airlines",
+    "aliases": ["United"],
     "callsign": "United",
     "icao_country_code": "K",
     "tier": "international"

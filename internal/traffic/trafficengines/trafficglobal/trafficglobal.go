@@ -213,20 +213,7 @@ func (e *TrafficGlobal) Enrich(ac *atc.Aircraft, ap *atc.Airport) {
 }
 
 func (e *TrafficGlobal) CheckForSubPhaseChange(ac *atc.Aircraft) {
-
-	// if last check position has not yet been set, set it now so that we have something to compare against and return
-	if ac.Flight.LastCheckedPosition.Lat == 0 && ac.Flight.LastCheckedPosition.Long == 0 {
-		ac.Flight.LastCheckedPosition = ac.Flight.Position
-		return
-	}
-
-	switch flightphase.FlightPhase(ac.Flight.Phase.Current) {
-	case flightphase.Cruise:
-		// check for possible sector change
-		e.CheckForCruiseSectorChange(ac)
-		// check for TOD
-		e.CheckForTOD(ac)
-	}
+	e.CommonTrafficEngine.CheckForSubPhaseChange(ac, e.CheckForTOD)
 }
 
 func (e *TrafficGlobal) CheckForTOD(ac *atc.Aircraft) {
@@ -252,7 +239,11 @@ func (e *TrafficGlobal) CheckForTOD(ac *atc.Aircraft) {
 				// +-----------------------------------------------------------------+
 				// | Only use acSnap to reference the aircraft within the go routine |
 				// +-----------------------------------------------------------------+
-				e.AtcService.Transmit(e.AtcService.UserState, acSnap)
+				acSnap.Flight.Comms.Controller = e.AtcService.AssignController(acSnap, acSnap.Flight.Phase.Current)
+				if acSnap.Flight.Comms.Controller != nil {
+					e.AtcService.Transmit(e.AtcService.UserState, acSnap)
+					ac.Flight.Comms.Controller = acSnap.Flight.Comms.Controller
+				}
 			})
 		}
 		// update position
