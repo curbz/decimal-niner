@@ -31,12 +31,13 @@
     { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, ready for departure from runway {@RUNWAY}.", "atc": "{$CALLSIGN}, fly the {@SID(false)}, runway {@RUNWAY} cleared for takeoff, wind {@WIND}" }
   ],
   "climb_out": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}." }
+  ],
+  "departure": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@SID(true)}" },
     { "initiator": "pilot", "pilot": "{$FACILITY} Departure, {$CALLSIGN}, passing {@ALTITUDE}.", "atc": "{$CALLSIGN}, {$FACILITY} Departure,[ radar contact,] {@ALT_CLEARANCE}." },
     { "initiator": "atc", "pilot": "{@ATC_HEADING}, {@ALT_CLEARANCE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ALT_CLEARANCE}, {@ATC_HEADING}" },
     { "initiator": "atc", "pilot": "{@ALT_CLEARANCE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@SID(true)}." }
-  ],
-  "departure": [
-      { "initiator": "atc", "atc": "{$CALLSIGN}, {@SID(true)}" }
   ],
   "cruise": [
     { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger. {NOREADBACK}" },
@@ -71,7 +72,7 @@
     { "initiator": "atc", "pilot": "{$ATC_HEADING}, descending to {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, turn heading {$ATC_HEADING}, descend {@ALTITUDE}, cleared for the {@APPROACH_TYPE}." }
   ],
   "intercept_final": [
-    { "initiator": "atc", "pilot": "{@ATC_HEADING} for {@APPROACH_TYPE} {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ATC_HEADING} for {@APPROACH_TYPE}" }
+    { "initiator": "atc", "pilot": "{@ATC_HEADING} for {@APPROACH_TYPE} {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ATC_HEADING} for {@APPROACH_TYPE}, {@HANDOFF}" }
   ],
   "final": [
     { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, established on final, runway {@RUNWAY}.", "atc": "{$CALLSIGN}, runway {@RUNWAY}, cleared to land[, wind {@WIND}]." },
