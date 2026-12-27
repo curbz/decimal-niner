@@ -1302,14 +1302,18 @@ func cruisePhraseKey(phraseKey string, phase flightphase.FlightPhase, ac *Aircra
 // generateHandoffPhrase creates a controller handoff phrase and automatically includes valediction (based on configured factor)
 func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 
+	fp := ac.Flight.Phase.Current
+	if ac.Flight.Phase.End {
+		fp = ac.Flight.Phase.Previous
+	}
+
 	var nextRole int
 	nextController := ac.Flight.Comms.NextController
 
 	if nextController == nil {
-		// Identify the 'Next Role' based on the phase - even for end of phase scenarios, we still use the current phase to determine
-		// the contact information as this is the next controller
+		// Identify the 'Next Role' based on the phase 
 		var exists bool
-		nextRole, exists = handoffMap[flightphase.FlightPhase(ac.Flight.Phase.Current)]
+		nextRole, exists = handoffMap[flightphase.FlightPhase(fp)]
 		if !exists {
 			return ""
 		}
@@ -1342,7 +1346,7 @@ func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 
 	// if next role is approach or cruise, include the facility name
 	facilityName := ""
-	if nextRole == flightphase.Approach.Index() || nextRole == flightphase.Cruise.Index() {
+	if fp == flightphase.Approach.Index() || fp == flightphase.Cruise.Index() {
 		facilityName = nextController.Name
 	}
 
