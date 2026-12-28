@@ -324,7 +324,6 @@ func (s *Service) AssignRunwayAccessPoint(ac *Aircraft, ap *Airport, arrOrDep in
 	var accessMap map[string]*AccessPoint
 	if arrOrDep == ARRIVAL_CONTEXT {
 		accessMap = rwy.ArrivalAccess
-		//TODO: decide on if we want logic to consider IsHighSpeed, aircraft size, IsNearEnd etc. for arrivals
 	} else {
 		accessMap = rwy.DepartureAccess
 	}
@@ -348,6 +347,7 @@ func (s *Service) AssignRunwayAccessPoint(ac *Aircraft, ap *Airport, arrOrDep in
 		dist := geometry.DistNM(spot.Lat, spot.Lon, access.Coord.Lat, access.Coord.Lon)
 		if dist < minDistToGate {
 			minDistToGate = dist
+			//TODO: For arrivals, optionally decide if we want logic to consider IsHighSpeed, aircraft size, IsNearEnd etc.
 			selected = access
 		}
 	}
