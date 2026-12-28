@@ -14,7 +14,6 @@ import (
 	"github.com/curbz/decimal-niner/pkg/geometry"
 	"github.com/curbz/decimal-niner/pkg/util"
 	"github.com/mohae/deepcopy"
-	"github.com/sirupsen/logrus"
 )
 
 // +----------------------------------------------------------------------------------------+
@@ -219,13 +218,11 @@ func (s *Service) NotifyFlightPhaseChange(ac *Aircraft) {
 			}
 			if acSnapEnd.Flight.Comms.Controller != nil {
 				acSnapEnd.Flight.Phase.End = true
-				util.LogWithLabelAndLevel("TRACE", logrus.InfoLevel, "%s Transmit end of phase", acSnapEnd.Registration)
 				s.Transmit(s.UserState, acSnapEnd)
 			}
 		}
 		acSnap.Flight.Comms.Controller = s.AssignController(acSnap, acSnap.Flight.Phase.Current)
 		if acSnap.Flight.Comms.Controller != nil {
-			util.LogWithLabelAndLevel("TRACE", logrus.InfoLevel, "%s Transmit start of phase", acSnap.Registration)
 			s.Transmit(s.UserState, acSnap)
 			// update current controller
 			ac.Flight.Comms.Controller = acSnap.Flight.Comms.Controller

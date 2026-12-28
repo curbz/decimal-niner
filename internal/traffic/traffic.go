@@ -5,7 +5,6 @@ import (
 
 	"github.com/curbz/decimal-niner/internal/atc"
 	"github.com/curbz/decimal-niner/internal/flightphase"
-	"github.com/curbz/decimal-niner/pkg/util"
 )
 
 const (
@@ -20,17 +19,10 @@ type CommonTrafficEngine struct {
 // is in cruise and has moved more than 5 NM since the last position check.
 func (cte *CommonTrafficEngine) CheckForCruiseSectorChange(ac *atc.Aircraft) {
 
-	util.LogWithLabel("TRACE", "%s Checking for cruise sector change", ac.Registration)
-
 	// if we don't have a controller assigned, assign one now, update last checked position and return
 	if ac.Flight.Comms.Controller == nil {
 		ac.Flight.Comms.Controller = cte.AtcService.AssignController(ac, ac.Flight.Phase.Current)
 		ac.Flight.LastCheckedPosition = ac.Flight.Position
-		if ac.Flight.Comms.Controller == nil {
-			util.LogWithLabel("TRACE", "%s Cruise sector change check skipped (no controller found)", ac.Registration)
-		} else {
-			util.LogWithLabel("TRACE", "%s Cruise sector change check initialized with controller %s (%s)", ac.Registration, ac.Flight.Comms.Controller.Name, ac.Flight.Comms.Controller.ICAO)
-		}
 		// no need to continue as another attempt to assign a controller now would result in the same controller
 		return
 	}
@@ -39,7 +31,6 @@ func (cte *CommonTrafficEngine) CheckForCruiseSectorChange(ac *atc.Aircraft) {
 	if ac.Flight.Comms.CruiseHandoff != atc.NoHandoff ||
 		(math.Abs(ac.Flight.Position.Lat-ac.Flight.LastCheckedPosition.Lat) < 0.0001 &&
 			math.Abs(ac.Flight.Position.Long-ac.Flight.LastCheckedPosition.Long) < 0.0001) {
-		util.LogWithLabel("TRACE", "%s Cruise sector change check skipped (handoff in progress or aircraft has not moved enough)", ac.Registration)
 		return
 	}
 
@@ -48,7 +39,6 @@ func (cte *CommonTrafficEngine) CheckForCruiseSectorChange(ac *atc.Aircraft) {
 	// do not indicate a cruise sector boundary crossing.
 	if dist > LastCheckedPositionLateralThreshold {
 		// Trigger the cruise sector handoff detection logic
-		util.LogWithLabel("TRACE", "%s Cruise sector change check triggered (moved %.2f NM since last check)", ac.Registration, dist)
 		cte.AtcService.NotifyCruisePositionChange(ac)
 		// Update the checkpoint
 		ac.Flight.LastCheckedPosition = ac.Flight.Position

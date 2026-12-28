@@ -123,10 +123,8 @@ func (s *Service) startComms() {
 			var fp flightphase.FlightPhase
 			if ac.Flight.Phase.End {
 				fp = flightphase.FlightPhase(ac.Flight.Phase.Previous)
-				util.LogWithLabel("TRACE", "%s voice end of phase", ac.Registration)
 			} else {
 				fp = flightphase.FlightPhase(ac.Flight.Phase.Current)
-				util.LogWithLabel("TRACE", "%s voice start of phase", ac.Registration)
 			}
 			phaseFacility, exists := atcFacilityByPhaseMap[fp]
 			if !exists {
@@ -180,8 +178,6 @@ func (s *Service) startComms() {
 			if ac.Flight.Phase.End {
 				phraseKey = phaseFacility.atcPhase + "_end"
 			}
-			util.LogWithLabel("TRACE", "%s phrase key is %s", ac.Registration, phraseKey)
-
 			exchanges, exists := phraseSource[phraseKey]
 			if !exists || len(exchanges) == 0 {
 				util.LogWarnWithLabel(ac.Registration, "no phrases found for phrase key %s", phraseKey)
@@ -1311,7 +1307,7 @@ func (s *Service) generateHandoffPhrase(ac *Aircraft) string {
 	nextController := ac.Flight.Comms.NextController
 
 	if nextController == nil {
-		// Identify the 'Next Role' based on the phase 
+		// Identify the 'Next Role' based on the phase
 		var exists bool
 		nextRole, exists = handoffMap[flightphase.FlightPhase(fp)]
 		if !exists {

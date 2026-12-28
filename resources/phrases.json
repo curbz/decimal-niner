@@ -55,7 +55,10 @@
     { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALT_CLEARANCE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
   ],
   "arrival": [
-      { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}. {@BARO}" }
+    { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}. {@BARO}" }
+  ],
+  "arrival_end": [
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}." }
   ],
   "holding": [
     { "initiator": "atc", "atc": "{$CALLSIGN}, hold [at] {@HOLD_FIX}, standard turns, {@ALT_CLEARANCE}." },
@@ -72,7 +75,8 @@
     { "initiator": "atc", "pilot": "{$ATC_HEADING}, descending to {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, turn heading {$ATC_HEADING}, descend {@ALTITUDE}, cleared for the {@APPROACH_TYPE}." }
   ],
   "intercept_final": [
-    { "initiator": "atc", "pilot": "{@ATC_HEADING} for {@APPROACH_TYPE} {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ATC_HEADING} for {@APPROACH_TYPE}, {@HANDOFF}" }
+    { "initiator": "atc", "pilot": "{@ATC_HEADING} for {@APPROACH_TYPE} {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@ATC_HEADING} for {@APPROACH_TYPE}, {@HANDOFF}." },
+    { "initiator": "pilot", "pilot": "established {@APPROACH_TYPE} {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@HANDOFF}." }
   ],
   "final": [
     { "initiator": "pilot", "pilot": "{$FACILITY} Tower, {$CALLSIGN}, established on final, runway {@RUNWAY}.", "atc": "{$CALLSIGN}, runway {@RUNWAY}, cleared to land[, wind {@WIND}]." },

@@ -291,7 +291,6 @@ func (s *Service) Transmit(userState UserState, ac *Aircraft) {
 			// NON-BLOCKING SEND
 			select {
 			case s.Broadcast <- ac:
-				util.LogWithLabel("TRACE", "%s Broadcasting - end of phase is %v", ac.Registration, ac.Flight.Phase.End)
 				util.LogWithLabel(ac.Registration, "user on same frequency - sending for phrase generation (listen all frequencies is %v)", s.Config.ATC.ListenAllFreqs)
 			default:
 				// drop the message as channel buffer is full
