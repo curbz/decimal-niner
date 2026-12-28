@@ -53,8 +53,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 12px;
-            font-size: 11px;
+            font-size: 12px;
         }
         .control-group label {
             text-transform: uppercase;
@@ -76,6 +75,18 @@
             color: #006622;
             text-transform: uppercase;
         }
+        #scope-controls-heading {
+            display: block;
+            font-size: 1.17em;
+            margin-block-end: 1em;
+            margin-inline-start: 0px;
+            margin-inline-end: 0px;
+            font-weight: bold;
+            unicode-bidi: isolate;
+        }
+        #scope-controls-minimize {
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -83,26 +94,31 @@
 <div id="status">Radar Feed: Disconnected</div>
 
 <div id="control-panel">
-    <h3>Scope Controls</h3>
     <div class="control-group">
-        <label for="toggleMap">Show Map Background</label>
-        <input type="checkbox" id="toggleMap" checked>
+        <span id="scope-controls-heading">SCOPE CONTROLS</span>
+        <span id="scope-controls-minimize">&#128471;</span>
     </div>
-    <div class="control-group">
-        <label for="toggleGround">Show Ground Traffic</label>
-        <input type="checkbox" id="toggleGround" checked>
-    </div>
-    <div class="control-group">
-        <label for="toggleCallsignOnly">Display Callsign Only</label>
-        <input type="checkbox" id="toggleCallsignOnly">
-    </div>
-    <div class="control-group">
-        <label for="toggleRegOnly">Display Registration Only</label>
-        <input type="checkbox" id="toggleRegOnly">
-    </div>
-    <div class="control-group">
-        <label for="toggleAltOnly">Display Altitude Only</label>
-        <input type="checkbox" id="toggleAltOnly">
+    <div id="control-panel-content">
+        <div class="control-group">
+            <label for="toggleMap">Show Map Background</label>
+            <input type="checkbox" id="toggleMap" checked>
+        </div>
+        <div class="control-group">
+            <label for="toggleGround">Show Ground Traffic</label>
+            <input type="checkbox" id="toggleGround" checked>
+        </div>
+        <div class="control-group">
+            <label for="toggleCallsignOnly">Display Callsign Only</label>
+            <input type="checkbox" id="toggleCallsignOnly">
+        </div>
+        <div class="control-group">
+            <label for="toggleRegOnly">Display Registration Only</label>
+            <input type="checkbox" id="toggleRegOnly">
+        </div>
+        <div class="control-group">
+            <label for="toggleAltOnly">Display Altitude Only</label>
+            <input type="checkbox" id="toggleAltOnly">
+        </div>
     </div>
 </div>
 
@@ -129,6 +145,20 @@
     let displayAltOnly = false;
 
     // UI Event Listeners
+    document.getElementById('scope-controls-minimize').addEventListener('click', (e) => {
+        const controlPanel = document.getElementById('control-panel');
+        const controlPanelContent = document.getElementById('control-panel-content');
+        // move control panel to top: 608px and hide the content
+
+        if (controlPanelContent.style.display === 'none') {
+            controlPanelContent.style.display = 'block';    
+            controlPanel.style.top = '50px';
+        } else {
+            controlPanelContent.style.display = 'none';
+            controlPanel.style.top = '608px';
+        }
+    });
+
     toggleMapInput.addEventListener('change', (e) => {
         showMapBackground = e.target.checked;
     });
