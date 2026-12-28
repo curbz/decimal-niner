@@ -15,6 +15,7 @@ import (
 	"github.com/curbz/decimal-niner/internal/constants"
 	"github.com/curbz/decimal-niner/internal/flightclass"
 	"github.com/curbz/decimal-niner/internal/logger"
+	"github.com/curbz/decimal-niner/internal/pcl"
 	"github.com/curbz/decimal-niner/pkg/geometry"
 	"github.com/curbz/decimal-niner/pkg/util"
 )
@@ -718,12 +719,43 @@ func validatePhrase(phrase string) error {
 
 			// Standard Variable Validation ($ or @)
 			baseTag := tagContent
-			if idx := strings.Index(tagContent, "("); idx != -1 {
-				baseTag = tagContent[:idx]
+			factorSuffix := ""
+			hasFactor := false
+
+			if parenIdx := strings.Index(tagContent, "("); parenIdx != -1 {
+				baseTag = tagContent[:parenIdx]
+				closeIdx := strings.Index(tagContent[parenIdx:], ")")
+				if closeIdx == -1 {
+					return fmt.Errorf("unclosed '(' in PCL tag: %s", tagContent)
+				}
+				afterParen := tagContent[parenIdx+closeIdx+1:]
+				if afterParen != "" {
+					if !strings.HasPrefix(afterParen, ":") {
+						return fmt.Errorf("unexpected trailing characters in PCL tag: %s", tagContent)
+					}
+					factorSuffix = afterParen[1:]
+					hasFactor = true
+				}
+			} else if colonIdx := strings.Index(tagContent, ":"); colonIdx != -1 {
+				baseTag = tagContent[:colonIdx]
+				factorSuffix = tagContent[colonIdx+1:]
+				hasFactor = true
 			}
 
 			if !validPCLTags[baseTag] {
 				return fmt.Errorf("unknown PCL tag: %s", baseTag)
+			}
+
+			if hasFactor {
+				if !strings.HasPrefix(baseTag, "@") {
+					return fmt.Errorf("factor suffix is only supported on @ PCL functions: %s", tagContent)
+				}
+				if factorSuffix == "" {
+					return fmt.Errorf("invalid PCL factor in %s: factor value is empty", tagContent)
+				}
+				if _, err := pcl.ParseFactor(factorSuffix); err != nil {
+					return fmt.Errorf("invalid PCL factor in %s: %v", tagContent, err)
+				}
 			}
 		}
 	}

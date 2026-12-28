@@ -165,3 +165,181 @@ func TestPCL_Comparators(t *testing.T) {
 		})
 	}
 }
+
+func TestParseFactor(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		want    float64
+		wantErr bool
+	}{
+		{"empty defaults to 1.0", "", 1.0, false},
+		{"zero int", "0", 0.0, false},
+		{"zero float", "0.0", 0.0, false},
+		{"half", "0.5", 0.5, false},
+		{"ninety percent", "0.9", 0.9, false},
+		{"one int", "1", 1.0, false},
+		{"one float", "1.0", 1.0, false},
+		{"above one", "1.5", 0, true},
+		{"negative", "-0.1", 0, true},
+		{"non numeric", "abc", 0, true},
+		{"nan", "NaN", 0, true},
+		{"inf", "Inf", 0, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseFactor(tt.raw)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("ParseFactor(%q) error = %v, wantErr %v", tt.raw, err, tt.wantErr)
+			}
+			if !tt.wantErr && got != tt.want {
+				t.Fatalf("ParseFactor(%q) = %v, want %v", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPCL_FactorSuffix(t *testing.T) {
+	origRand := randFloat64
+	t.Cleanup(func() { randFloat64 = origRand })
+
+	providerCalls := 0
+	ctx := PCLContext{
+		"$CALLSIGN": func(args ...string) interface{} { return "speedbird123" },
+		"$ALTITUDE": func(args ...string) interface{} { return 5000 },
+		"@ALTITUDE": func(args ...string) interface{} {
+			providerCalls++
+			return "5 thousand"
+		},
+		"@SID": func(args ...string) interface{} {
+			providerCalls++
+			if len(args) > 0 && args[0] == "false" {
+				return "BNN1A"
+			}
+			return "BNN1A climb to 6 thousand"
+		},
+		"@VALEDICTION": func(args ...string) interface{} {
+			providerCalls++
+			return "[good day]"
+		},
+	}
+
+	tests := []struct {
+		name      string
+		phrase    string
+		roll      float64
+		want      string
+		wantCalls int
+	}{
+		{
+			name:      "omitted suffix defaults to 1.0",
+			phrase:    "passing {@ALTITUDE}",
+			roll:      0.9999,
+			want:      "passing 5 thousand",
+			wantCalls: 1,
+		},
+		{
+			name:      "explicit 1.0 always emits",
+			phrase:    "passing {@ALTITUDE:1.0}",
+			roll:      0.9999,
+			want:      "passing 5 thousand",
+			wantCalls: 1,
+		},
+		{
+			name:      "explicit 0.0 never emits or invokes provider",
+			phrase:    "Roger. {@VALEDICTION:0.0}",
+			roll:      0.0,
+			want:      "Roger.",
+			wantCalls: 0,
+		},
+		{
+			name:      "0.9 emits when roll below threshold",
+			phrase:    "Roger. {@VALEDICTION:0.9}",
+			roll:      0.89,
+			want:      "Roger. [good day]",
+			wantCalls: 1,
+		},
+		{
+			name:      "0.9 suppresses when roll at threshold",
+			phrase:    "Roger. {@VALEDICTION:0.9}",
+			roll:      0.9,
+			want:      "Roger.",
+			wantCalls: 0,
+		},
+		{
+			name:      "unbraced macro with factor emits",
+			phrase:    "passing @ALTITUDE:0.5 now",
+			roll:      0.2,
+			want:      "passing 5 thousand now",
+			wantCalls: 1,
+		},
+		{
+			name:      "unbraced macro with factor suppresses",
+			phrase:    "passing @ALTITUDE:0.5 now",
+			roll:      0.5,
+			want:      "passing now",
+			wantCalls: 0,
+		},
+		{
+			name:      "parameterized macro with factor emits",
+			phrase:    "via {@SID(false):0.5}",
+			roll:      0.49,
+			want:      "via BNN1A",
+			wantCalls: 1,
+		},
+		{
+			name:      "parameterized macro with factor suppresses",
+			phrase:    "via {@SID(false):0.5}",
+			roll:      0.5,
+			want:      "via",
+			wantCalls: 0,
+		},
+		{
+			name:      "WHEN condition evaluates macro factor",
+			phrase:    "{WHEN @VALEDICTION:0.5 EQ `` SAY `quiet` OTHERWISE SAY `spoken`}",
+			roll:      0.75,
+			want:      "quiet",
+			wantCalls: 0,
+		},
+		{
+			name:      "WHEN nested macro with factor in OTHERWISE SAY",
+			phrase:    "{WHEN $ALTITUDE GT 10000 SAY `high` OTHERWISE SAY `via {@SID(true):0.5}`}",
+			roll:      0.2,
+			want:      "via BNN1A climb to 6 thousand",
+			wantCalls: 1,
+		},
+		{
+			name:      "dollar variable does not consume colon suffix",
+			phrase:    "callsign $CALLSIGN:0.5",
+			roll:      0.99,
+			want:      "callsign speedbird123:0.5",
+			wantCalls: 0,
+		},
+		{
+			name:      "out of range factor at runtime defaults to 1.0",
+			phrase:    "Roger. {@VALEDICTION:1.5}",
+			roll:      0.99,
+			want:      "Roger. [good day]",
+			wantCalls: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			providerCalls = 0
+			randFloat64 = func() float64 { return tt.roll }
+
+			got, err := ProcessPhrase(tt.phrase, ctx)
+			if err != nil {
+				t.Fatalf("ProcessPhrase(%q) unexpected error: %v", tt.phrase, err)
+			}
+			if got != tt.want {
+				t.Errorf("ProcessPhrase(%q) = %q, want %q", tt.phrase, got, tt.want)
+			}
+			if providerCalls != tt.wantCalls {
+				t.Errorf("provider calls = %d, want %d", providerCalls, tt.wantCalls)
+			}
+		})
+	}
+}
