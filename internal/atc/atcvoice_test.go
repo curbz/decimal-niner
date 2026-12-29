@@ -419,6 +419,25 @@ func TestGenerateValedictionTableDriven(t *testing.T) {
 	}
 }
 
+func TestPCLValedictionAlwaysGenerates(t *testing.T) {
+	s := &Service{
+		DataProvider: mockDP{LocalSecs: float64(10 * 3600)},
+		Weather: &Weather{
+			Baro: &Baro{Sealevel: 101325, Flight: 101325},
+			Wind: &Wind{},
+		},
+	}
+	ac := &Aircraft{Registration: "G-TEST"}
+	ctx := s.newPCLContext(ac, "Tower")
+
+	for i := 0; i < 20; i++ {
+		got := ctx["@VALEDICTION"]().(string)
+		if !strings.Contains(got, "good day") {
+			t.Fatalf("@VALEDICTION() = %q; want contain %q", got, "good day")
+		}
+	}
+}
+
 func TestFormatWindVariants(t *testing.T) {
 	tests := []struct {
 		name         string

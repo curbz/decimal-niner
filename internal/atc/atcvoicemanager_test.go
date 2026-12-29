@@ -390,6 +390,63 @@ func TestValidatePhrase(t *testing.T) {
 			wantErr: true,
 			errSub:  "missing follow-up SAY",
 		},
+		{
+			name:    "Valid: Macro with ratio suffix",
+			phrase:  "{$CALLSIGN}, Roger. {@VALEDICTION:0.25}",
+			wantErr: false,
+		},
+		{
+			name:    "Valid: Macro with 0.0 and 1.0 suffixes",
+			phrase:  "{@ALTITUDE:0.0} {@VALEDICTION:1.0}",
+			wantErr: false,
+		},
+		{
+			name:    "Valid: Parameterized macro with ratio suffix",
+			phrase:  "via {@SID(false):0.5}",
+			wantErr: false,
+		},
+		{
+			name:    "Invalid: Factor greater than 1.0",
+			phrase:  "{@ALTITUDE:1.5}",
+			wantErr: true,
+			errSub:  "invalid PCL factor",
+		},
+		{
+			name:    "Invalid: Negative factor",
+			phrase:  "{@ALTITUDE:-0.1}",
+			wantErr: true,
+			errSub:  "invalid PCL factor",
+		},
+		{
+			name:    "Invalid: Non-numeric factor",
+			phrase:  "{@ALTITUDE:abc}",
+			wantErr: true,
+			errSub:  "invalid PCL factor",
+		},
+		{
+			name:    "Invalid: Empty factor",
+			phrase:  "{@ALTITUDE:}",
+			wantErr: true,
+			errSub:  "invalid PCL factor",
+		},
+		{
+			name:    "Invalid: Factor on dollar variable",
+			phrase:  "{$CALLSIGN:0.5}",
+			wantErr: true,
+			errSub:  "only supported on @",
+		},
+		{
+			name:    "Invalid: Unknown tag with factor",
+			phrase:  "{@UNKNOWN:0.5}",
+			wantErr: true,
+			errSub:  "unknown PCL tag",
+		},
+		{
+			name:    "Invalid: Bad factor after parens",
+			phrase:  "{@SID(false):bad}",
+			wantErr: true,
+			errSub:  "invalid PCL factor",
+		},
 	}
 
 	for _, tt := range tests {

@@ -155,6 +155,13 @@ This document lists the PCL variables and macros available in Decimal Niner phra
 
 ## Formatted Macros (`@`)
 
+Any `@` macro supports an optional `:n.n` probability/factor suffix (`0.0` to `1.0`) controlling how likely the macro is to generate its phrase string versus returning an empty string. When omitted, the suffix defaults to `:1.0` (always generate). A suffix of `:0.9` means a 90% chance of generating the phrase.
+
+Examples:
+- `{@ALTITUDE}` — defaults to `:1.0` (100% chance)
+- `{@VALEDICTION:0.25}` — 25% chance to emit a valediction
+- `{@SID(false):0.5}` — combines macro arguments with a 50% emission chance
+
 ### `@ALTITUDE`
 - Output:
   - below transition level: `X thousand` or `X thousand Y hundred`
@@ -293,14 +300,14 @@ This document lists the PCL variables and macros available in Decimal Niner phra
   - Interpolated: `speedbird123, Heathrow Center, Roger, QNH 1013.`
 
 ### `@VALEDICTION`
-- Behavior: optional integer argument influences how often a valediction is returned.
-  - `{@VALEDICTION}` uses default factor `5`
-  - `{@VALEDICTION(4)}` uses factor `4`
-- Output: `[]` with `good day`, `good evening`, or `good night` when the random check hits.
+- Behavior: uses the standard optional `:n.n` macro suffix to control how often a valediction is returned (defaults to `:1.0`).
+  - `{@VALEDICTION}` uses default factor `1.0` (100% chance)
+  - `{@VALEDICTION:0.25}` uses factor `0.25` (25% chance)
+- Output: `[]` with `good day`, `good evening`, or `good night` when the random check hits, otherwise an empty string.
 - Example phrases:
-  - Template: `{$CALLSIGN}, Roger, shutdown acknowledged. {@VALEDICTION(4)}`
+  - Template: `{$CALLSIGN}, Roger, shutdown acknowledged. {@VALEDICTION:0.25}`
   - Interpolated: `speedbird123, Roger, shutdown acknowledged. [good day]`
-  - Template: `{$CALLSIGN}, copy that, have a {@VALEDICTION(1)}.`
+  - Template: `{$CALLSIGN}, copy that, have a {@VALEDICTION:1.0}.`
   - Interpolated: `speedbird123, copy that, have a [good evening].`
 
 ### `@WIND`

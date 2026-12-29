@@ -2,10 +2,91 @@ package pcl
 
 import (
 	"fmt"
+	"math"
+	"math/rand"
 	"regexp"
 	"strconv"
 	"strings"
 )
+
+var (
+	randFloat64    = rand.Float64
+	pclBlockRegex  = regexp.MustCompile(`\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}`)
+	pclTokenRegex  = regexp.MustCompile(`\{?(?:(@)([A-Z0-9_]+)(?:\((.*?)\))?(?::(\d+(?:\.\d+)?))?|(\$)([A-Z0-9_]+)(?:\((.*?)\))?)\}?`)
+	inlineTokRegex = regexp.MustCompile(`(?:(@)([A-Z0-9_]+)(?:\((.*?)\))?(?::(\d+(?:\.\d+)?))?|(\$)([A-Z0-9_]+)(?:\((.*?)\))?)`)
+)
+
+// ParseFactor parses an optional PCL ratio/factor suffix (e.g. "0.9") into [0.0, 1.0].
+// An empty string defaults to 1.0.
+func ParseFactor(raw string) (float64, error) {
+	if raw == "" {
+		return 1.0, nil
+	}
+	factor, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid factor %q: must be a number between 0.0 and 1.0", raw)
+	}
+	if math.IsNaN(factor) || math.IsInf(factor, 0) || factor < 0.0 || factor > 1.0 {
+		return 0, fmt.Errorf("invalid factor %q: must be between 0.0 and 1.0", raw)
+	}
+	return factor, nil
+}
+
+func shouldEmit(factor float64) bool {
+	if factor >= 1.0 {
+		return true
+	}
+	if factor <= 0.0 {
+		return false
+	}
+	return randFloat64() < factor
+}
+
+func splitArgs(argString string) []string {
+	if argString == "" {
+		return nil
+	}
+	args := strings.Split(argString, ",")
+	for i := range args {
+		args[i] = strings.TrimSpace(args[i])
+	}
+	return args
+}
+
+// evalTokenMatch evaluates a token regex submatch against ctx, enforcing the optional :n.n
+// probability factor on @ macros.
+func evalTokenMatch(match []string, ctx PCLContext) (interface{}, bool) {
+	var prefix, varName, argString, factorString string
+	if match[1] != "" {
+		prefix = match[1]
+		varName = match[2]
+		argString = match[3]
+		factorString = match[4]
+	} else if match[5] != "" {
+		prefix = match[5]
+		varName = match[6]
+		argString = match[7]
+	} else {
+		return nil, false
+	}
+
+	provider, ok := ctx[prefix+varName]
+	if !ok {
+		return nil, false
+	}
+
+	if prefix == "@" {
+		factor, err := ParseFactor(factorString)
+		if err != nil {
+			factor = 1.0
+		}
+		if !shouldEmit(factor) {
+			return "", true
+		}
+	}
+
+	return provider(splitArgs(argString)...), true
+}
 
 // VariableProvider handles both raw data ($) and formatted macros (@).
 // args will be populated if the syntax @MACRO(arg1, arg2) is used.
@@ -19,11 +100,10 @@ func ProcessPhrase(input string, ctx PCLContext) (string, error) {
 	cache := make(map[string]string)
 
 	// 1. First Pass: Process Logic Blocks {WHEN ...} or {SAY ...} on the raw template
-	pclRegex := regexp.MustCompile(`\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}`)
 	resolved := input
 
 	for {
-		match := pclRegex.FindString(resolved)
+		match := pclBlockRegex.FindString(resolved)
 		if match == "" {
 			break
 		}
@@ -33,27 +113,10 @@ func ProcessPhrase(input string, ctx PCLContext) (string, error) {
 	}
 
 	// 2. Second Pass: Now substitute tokens into the final chosen message string
-	tokenRegex := regexp.MustCompile(`\{?([$@])([A-Z0-9_]+)(?:\((.*?)\))?\}?`)
-	finalOutput := tokenRegex.ReplaceAllStringFunc(resolved, func(fullMatch string) string {
-		match := tokenRegex.FindStringSubmatch(fullMatch)
-		if len(match) < 3 {
-			return fullMatch
-		}
-
-		prefix := match[1]
-		varName := match[2]
-		argString := match[3]
-		lookupKey := prefix + varName
-
-		if provider, ok := ctx[lookupKey]; ok {
-			var args []string
-			if argString != "" {
-				args = strings.Split(argString, ",")
-				for i := range args {
-					args[i] = strings.TrimSpace(args[i])
-				}
-			}
-			return fmt.Sprintf("%v", provider(args...))
+	finalOutput := pclTokenRegex.ReplaceAllStringFunc(resolved, func(fullMatch string) string {
+		match := pclTokenRegex.FindStringSubmatch(fullMatch)
+		if val, ok := evalTokenMatch(match, ctx); ok {
+			return fmt.Sprintf("%v", val)
 		}
 		return fullMatch
 	})
@@ -135,17 +198,9 @@ func resolveValue(token string, ctx PCLContext, cache map[string]string) interfa
 		}
 
 		// Fallback regex for parameterized tokens inside WHEN blocks
-		tokenRegex := regexp.MustCompile(`([$@])([A-Z0-9_]+)(?:\((.*?)\))?`)
-		m := tokenRegex.FindStringSubmatch(clean)
-		if len(m) > 2 {
-			lookupKey := m[1] + m[2]
-			if provider, ok := ctx[lookupKey]; ok {
-				var args []string
-				if m[3] != "" {
-					args = strings.Split(m[3], ",")
-				}
-				return provider(args...)
-			}
+		m := inlineTokRegex.FindStringSubmatch(clean)
+		if val, ok := evalTokenMatch(m, ctx); ok {
+			return val
 		}
 	}
 	return clean

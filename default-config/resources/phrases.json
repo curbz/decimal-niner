@@ -40,19 +40,19 @@
     { "initiator": "atc", "pilot": "{@ALT_CLEARANCE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@SID(true)}." }
   ],
   "cruise": [
-    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger. {NOREADBACK}" },
-    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}, {@TURBULENCE}." },
-    { "initiator": "atc", "pilot": "maintaining altitude {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, maintain current altitude. {@TURBULENCE}" },
-    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, affirm, radar contact. {@TURBULENCE} {NOREADBACK}" }
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE:0.05}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger. {NOREADBACK}" },
+    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}, {@TURBULENCE:0.05}." },
+    { "initiator": "atc", "pilot": "maintaining altitude {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, maintain current altitude. {@TURBULENCE:0.05}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE:0.05}.", "atc": "{$CALLSIGN}, affirm, radar contact. {NOREADBACK}" }
   ],
   "cruise_sector_exit": [
-    { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}, {@VALEDICTION}." }
+    { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}, {@VALEDICTION:0.2}." }
   ],
   "cruise_sector_entry": [
     { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {$ALTITUDE}.", "atc": "{$CALLSIGN} , {$FACILITY} Center identified" }
   ],
   "cruise_tod": [
-    { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALT_CLEARANCE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
+    { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALT_CLEARANCE}. {@TURBULENCE:0.05}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
   ],
   "arrival": [
     { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}. {@BARO}" }
@@ -107,11 +107,11 @@
     { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, clear of the active", "atc": "{$CALLSIGN}, Ground, proceed via {@TAXIPATH} to {@PARKING}." }
   ],
   "post_flight_parked": [
-    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, parked at {@PARKING}, engines shutdown, thanks for the help.", "atc": "{$CALLSIGN}, Roger, shutdown acknowledged. {@VALEDICTION(4)}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, parked at {@PARKING}, engines shutdown, thanks for the help.", "atc": "{$CALLSIGN}, Roger, shutdown acknowledged. {@VALEDICTION:0.25}" },
     { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, on the stand, shutting down.", "atc": "{$CALLSIGN}, copy." },
-    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, engines off.", "atc": "{$CALLSIGN}, roger, shutdown acknowledged. {@VALEDICTION(4)}" },
-    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, shutdown at the gate, see you on the return.", "atc": "{$CALLSIGN}, copy that, have a {@VALEDICTION(1)}." },
-    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, on stand, shutdown.", "atc": "{$CALLSIGN}, roger, shutdown acknowledged. {@VALEDICTION(4)}" }
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, engines off.", "atc": "{$CALLSIGN}, roger, shutdown acknowledged. {@VALEDICTION:0.25}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, shutdown at the gate, see you on the return.", "atc": "{$CALLSIGN}, copy that, have a {@VALEDICTION:1.0}." },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Ground, {$CALLSIGN}, on stand, shutdown.", "atc": "{$CALLSIGN}, roger, shutdown acknowledged. {@VALEDICTION:0.25}" }
   ],
   "traffic_alert": [
     { "initiator": "atc", "atc": "{$CALLSIGN}, [traffic alert] {@ATC_HEADING}" },
