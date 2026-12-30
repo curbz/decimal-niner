@@ -52,10 +52,11 @@ type ATCMessage struct {
 }
 
 type Exchange struct {
-	ID        string `json:"id"`
-	Initiator string `json:"initiator"` // "pilot" or "atc"
-	Pilot     string `json:"pilot"`
-	ATC       string `json:"atc"`
+	ID        string   `json:"id"`
+	Initiator string   `json:"initiator"` // "pilot" or "atc"
+	Pilot     string   `json:"pilot"`
+	ATC       string   `json:"atc"`
+	Weighting *float64 `json:"weighting,omitempty"`
 }
 
 type Piper struct {
@@ -184,8 +185,8 @@ func (s *Service) startComms() {
 				continue
 			}
 
-			// select random exchange
-			exchange := exchanges[rand.Intn(len(exchanges))]
+			// select exchange using optional weighting (defaults to equal weighting)
+			exchange := selectWeightedExchange(exchanges)
 
 			// didSayAgain bool ensures 'say again' cannot be repeated for the same pilot/controller exchange
 			didSayAgain := false
@@ -255,6 +256,56 @@ func (s *Service) SetRadioMute(mute bool) {
 		_ = RadioController.ActiveCmd.Process.Kill()
 		RadioController.ActiveCmd = nil
 	}
+}
+
+func exchangeWeight(ex Exchange) float64 {
+	if ex.Weighting == nil {
+		return 1.0
+	}
+	return *ex.Weighting
+}
+
+func selectWeightedExchange(exchanges []Exchange) Exchange {
+	return selectWeightedExchangeFrom(exchanges, rand.Float64())
+}
+
+func selectWeightedExchangeFrom(exchanges []Exchange, r float64) Exchange {
+	if len(exchanges) == 1 {
+		return exchanges[0]
+	}
+
+	totalWeight := 0.0
+	for _, ex := range exchanges {
+		w := exchangeWeight(ex)
+		if w > 0 {
+			totalWeight += w
+		}
+	}
+	if totalWeight <= 0 {
+		idx := int(r * float64(len(exchanges)))
+		if idx < 0 {
+			idx = 0
+		} else if idx >= len(exchanges) {
+			idx = len(exchanges) - 1
+		}
+		return exchanges[idx]
+	}
+
+	target := r * totalWeight
+	cumulative := 0.0
+	lastPositive := -1
+	for i, ex := range exchanges {
+		w := exchangeWeight(ex)
+		if w <= 0 {
+			continue
+		}
+		lastPositive = i
+		cumulative += w
+		if target < cumulative {
+			return ex
+		}
+	}
+	return exchanges[lastPositive]
 }
 
 // autoReadback will generate the pilot's readback phrase from the original

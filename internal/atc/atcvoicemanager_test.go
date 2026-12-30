@@ -2,6 +2,8 @@ package atc
 
 import (
 	"math/rand"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -458,6 +460,86 @@ func TestValidatePhrase(t *testing.T) {
 			}
 			if err != nil && tt.errSub != "" && !strings.Contains(err.Error(), tt.errSub) {
 				t.Errorf("validatePhrase() error = %v, must contain %q", err, tt.errSub)
+			}
+		})
+	}
+}
+
+func TestLoadAndValidatePhrasesWeighting(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		wantErr bool
+		errSub  string
+	}{
+		{
+			name: "omitted weighting is valid",
+			content: `{
+				"cruise": [
+					{"initiator": "atc", "atc": "{$CALLSIGN}, Roger."}
+				]
+			}`,
+			wantErr: false,
+		},
+		{
+			name: "valid fractional and integer weights",
+			content: `{
+				"cruise": [
+					{"initiator": "atc", "atc": "{$CALLSIGN}, Roger.", "weighting": 0.9},
+					{"initiator": "atc", "atc": "{$CALLSIGN}, affirm.", "weighting": 1}
+				]
+			}`,
+			wantErr: false,
+		},
+		{
+			name: "partial zero weight is valid",
+			content: `{
+				"cruise": [
+					{"initiator": "atc", "atc": "{$CALLSIGN}, disabled.", "weighting": 0},
+					{"initiator": "atc", "atc": "{$CALLSIGN}, active.", "weighting": 1}
+				]
+			}`,
+			wantErr: false,
+		},
+		{
+			name: "negative weighting is rejected",
+			content: `{
+				"cruise": [
+					{"initiator": "atc", "atc": "{$CALLSIGN}, bad.", "weighting": -0.5}
+				]
+			}`,
+			wantErr: true,
+			errSub:  "invalid weighting",
+		},
+		{
+			name: "all zero weighting in category is rejected",
+			content: `{
+				"cruise": [
+					{"initiator": "atc", "atc": "{$CALLSIGN}, off 1.", "weighting": 0},
+					{"initiator": "atc", "atc": "{$CALLSIGN}, off 2.", "weighting": 0}
+				]
+			}`,
+			wantErr: true,
+			errSub:  "total phrase weighting must be greater than 0",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			filePath := filepath.Join(t.TempDir(), "phrases.json")
+			if err := os.WriteFile(filePath, []byte(tt.content), 0o644); err != nil {
+				t.Fatalf("failed to write temp phrases file: %v", err)
+			}
+
+			got, err := loadAndValidatePhrases(filePath)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("loadAndValidatePhrases() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil && tt.errSub != "" && !strings.Contains(err.Error(), tt.errSub) {
+				t.Fatalf("loadAndValidatePhrases() error = %v, must contain %q", err, tt.errSub)
+			}
+			if !tt.wantErr && len(got["cruise"]) == 0 {
+				t.Fatalf("expected cruise exchanges to be loaded")
 			}
 		})
 	}

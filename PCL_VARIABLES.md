@@ -318,4 +318,46 @@ Examples:
   - Template: `{$CALLSIGN}, runway {@RUNWAY}, cleared for takeoff, fly runway heading[, wind {@WIND}].`
   - Interpolated: `speedbird123, runway 27left, cleared for takeoff, fly runway heading, wind 270 at 9 knots.`
 
+## Phrase Selection Weighting
+
+Each phrase entry in `phrases.json` and `phrases_unicom.json` supports an optional `"weighting"` property that controls how frequently it is selected from its phrase array.
+
+- **Type:** non-negative finite number (integers or decimals, e.g., `1`, `9`, `0.1`, `0.9`)
+- **Default:** `1.0` when omitted or `null`
+- **Behavior:** weights are relative to the sum of all weights in the same phrase array (`probability = weighting / total_weighting`).
+  - When all entries omit `"weighting"`, every phrase has equal probability.
+  - Setting `"weighting": 0` disables a phrase without removing it from the file.
+- **Validation:** negative, `NaN`, and infinite values are rejected at startup. A non-empty phrase array whose combined weighting is `0` is also rejected.
+
+Note that `"weighting"` controls which phrase entry is chosen from an array, whereas the `@` macro `:n.n` suffix controls the independent probability of emitting a single macro within the chosen phrase.
+
+### Examples
+
+Select the first phrase 90% of the time and the second 10% of the time (`0.9` / `0.1` behaves identically to `9` / `1`):
+
+```json
+"example_phase": [
+  { "initiator": "atc", "atc": "{$CALLSIGN}, common phrase.", "weighting": 9 },
+  { "initiator": "atc", "atc": "{$CALLSIGN}, rare phrase.", "weighting": 1 }
+]
+```
+
+Mix explicit and omitted weights (the omitted entry defaults to `1`, giving a 90.9% / 9.1% split):
+
+```json
+"example_phase": [
+  { "initiator": "atc", "atc": "{$CALLSIGN}, common phrase.", "weighting": 10 },
+  { "initiator": "atc", "atc": "{$CALLSIGN}, rare phrase." }
+]
+```
+
+Temporarily disable a phrase while keeping it in the file:
+
+```json
+"example_phase": [
+  { "initiator": "atc", "atc": "{$CALLSIGN}, active phrase." },
+  { "initiator": "atc", "atc": "{$CALLSIGN}, disabled phrase.", "weighting": 0 }
+]
+```
+
 ---

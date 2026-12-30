@@ -2,6 +2,7 @@ package atc
 
 import (
 	"encoding/json"
+	"math/rand"
 	"os"
 	"strconv"
 	"strings"
@@ -766,4 +767,95 @@ func TestConflictClockPosition(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSelectWeightedExchangeFrom(t *testing.T) {
+	floatPtr := func(v float64) *float64 { return &v }
+
+	t.Run("omitted weights default to equal probability", func(t *testing.T) {
+		exchanges := []Exchange{
+			{ID: "a"},
+			{ID: "b"},
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.0).ID; got != "a" {
+			t.Fatalf("r=0.0 got %q, want a", got)
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.49).ID; got != "a" {
+			t.Fatalf("r=0.49 got %q, want a", got)
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.5).ID; got != "b" {
+			t.Fatalf("r=0.5 got %q, want b", got)
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.99).ID; got != "b" {
+			t.Fatalf("r=0.99 got %q, want b", got)
+		}
+	})
+
+	t.Run("skewed fractional weights", func(t *testing.T) {
+		exchanges := []Exchange{
+			{ID: "common", Weighting: floatPtr(0.9)},
+			{ID: "rare", Weighting: floatPtr(0.1)},
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.0).ID; got != "common" {
+			t.Fatalf("r=0.0 got %q, want common", got)
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.89).ID; got != "common" {
+			t.Fatalf("r=0.89 got %q, want common", got)
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.91).ID; got != "rare" {
+			t.Fatalf("r=0.91 got %q, want rare", got)
+		}
+	})
+
+	t.Run("mixed omitted and explicit weights", func(t *testing.T) {
+		exchanges := []Exchange{
+			{ID: "default_one"},
+			{ID: "heavy", Weighting: floatPtr(9)},
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.09).ID; got != "default_one" {
+			t.Fatalf("r=0.09 got %q, want default_one", got)
+		}
+		if got := selectWeightedExchangeFrom(exchanges, 0.1).ID; got != "heavy" {
+			t.Fatalf("r=0.1 got %q, want heavy", got)
+		}
+	})
+
+	t.Run("zero weight entries are never selected", func(t *testing.T) {
+		exchanges := []Exchange{
+			{ID: "disabled_first", Weighting: floatPtr(0)},
+			{ID: "only_enabled", Weighting: floatPtr(2)},
+			{ID: "disabled_last", Weighting: floatPtr(0)},
+		}
+		for _, r := range []float64{0.0, 0.25, 0.5, 0.9999999} {
+			if got := selectWeightedExchangeFrom(exchanges, r).ID; got != "only_enabled" {
+				t.Fatalf("r=%v got %q, want only_enabled", r, got)
+			}
+		}
+	})
+
+	t.Run("statistical distribution matches weighting", func(t *testing.T) {
+		rng := rand.New(rand.NewSource(42))
+		exchanges := []Exchange{
+			{ID: "common", Weighting: floatPtr(9)},
+			{ID: "rare", Weighting: floatPtr(1)},
+		}
+		const trials = 10000
+		commonCount := 0
+		for i := 0; i < trials; i++ {
+			if selectWeightedExchangeFrom(exchanges, rng.Float64()).ID == "common" {
+				commonCount++
+			}
+		}
+		ratio := float64(commonCount) / trials
+		if ratio < 0.87 || ratio > 0.93 {
+			t.Fatalf("common ratio = %.3f, want approximately 0.90", ratio)
+		}
+	})
+
+	t.Run("single exchange returns itself", func(t *testing.T) {
+		exchanges := []Exchange{{ID: "solo", Weighting: floatPtr(5)}}
+		if got := selectWeightedExchangeFrom(exchanges, 0.7).ID; got != "solo" {
+			t.Fatalf("got %q, want solo", got)
+		}
+	})
 }
