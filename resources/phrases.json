@@ -40,10 +40,10 @@
     { "initiator": "atc", "pilot": "{@ALT_CLEARANCE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {@SID(true)}." }
   ],
   "cruise": [
-    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger. {NOREADBACK}" },
-    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}, {@TURBULENCE}." },
-    { "initiator": "atc", "pilot": "maintaining altitude {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, maintain current altitude. {@TURBULENCE}" },
-    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, affirm, radar contact. {@TURBULENCE} {NOREADBACK}" }
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALTITUDE}. {@TURBULENCE:0.05}", "atc": "{$CALLSIGN}, {$FACILITY} Center, Roger. {NOREADBACK}" },
+    { "initiator": "atc", "pilot": "Heading {$HEADING}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, {$FACILITY}, continue to fly heading {$HEADING}, {@TURBULENCE:0.05}." },
+    { "initiator": "atc", "pilot": "maintaining altitude {@ALTITUDE}, {$CALLSIGN}.", "atc": "{$CALLSIGN}, maintain current altitude. {@TURBULENCE:0.05}" },
+    { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, with you at {@ALTITUDE}. {@TURBULENCE:0.05}.", "atc": "{$CALLSIGN}, affirm, radar contact. {NOREADBACK}" }
   ],
   "cruise_sector_exit": [
     { "initiator": "atc", "atc": "{$CALLSIGN}, {@HANDOFF}, {@VALEDICTION:0.2}." }
@@ -52,7 +52,7 @@
     { "initiator": "pilot", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {$ALTITUDE}.", "atc": "{$CALLSIGN} , {$FACILITY} Center identified" }
   ],
   "cruise_tod": [
-    { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALT_CLEARANCE}. {@TURBULENCE}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
+    { "initiator": "atc", "pilot": "{$FACILITY} Center, {$CALLSIGN}, {@ALT_CLEARANCE}. {@TURBULENCE:0.05}.", "atc": "{$CALLSIGN}, start [your] descent [into {@DESTINATION}], {@ALT_CLEARANCE}." }
   ],
   "arrival": [
     { "initiator": "atc", "atc": "{$CALLSIGN}, continue [your] descent [into {@DESTINATION}] {WHEN $VECTORING EQ true SAY `expect vectors` OTHERWISE SAY `via the {@STAR(true)}`}. {@BARO}" }
