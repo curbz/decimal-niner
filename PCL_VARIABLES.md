@@ -45,6 +45,13 @@ This document lists the PCL variables and macros available in Decimal Niner phra
   - Template: `{$FACILITY} Clearance, {$CALLSIGN}, at {@PARKING}, requesting IFR to {@DESTINATION}.`
   - Interpolated: `Heathrow Clearance, speedbird123, at gate bravo 12, requesting IFR to John F Kennedy.`
 
+### `$DELAY`
+- Data Type: Number
+- Output: departure delay value in minutes as an integer (`0` when there is no delay).
+- Example phrase:
+  - Template: ``{WHEN $DELAY GT 0 SAY `{$CALLSIGN}, expect a {$DELAY} minute delay.`}``
+  - Interpolated: `speedbird123, expect a 15 minute delay.`
+
 ### `$DESTINATION`
 - Data Type: String
 - Output: destination ICAO code string.
@@ -193,6 +200,12 @@ Examples:
 - Example phrase:
   - Template: `{$CALLSIGN}, [traffic alert] at {@CONFLICT_CLOCK_POS}.`
   - Interpolated: `speedbird123, [traffic alert] at two o'clock.`
+
+### `@DELAY`
+- Output: empty string when departure delay is `0`, otherwise `expect a delay of around <N> minutes` where `<N>` is the departure delay value.
+- Example phrase:
+  - Template: `{$CALLSIGN}, start approved. {@DELAY}`
+  - Interpolated: `speedbird123, start approved. expect a delay of around 15 minutes`
 
 ### `@BARO`
 - Output:
