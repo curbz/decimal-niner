@@ -32,9 +32,7 @@ atc:
     piper:
       application: ""
       voice_directory: ""
-      speakers:
-        - voice_file: "en_GB-vctk-medium.onnx"
-          ids: []
+      speakers: []
     handoff_valediction_factor: 5
     say_again_factor: 30
 

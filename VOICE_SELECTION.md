@@ -89,7 +89,7 @@ You can include as many entries as you like under `speakers` — one for each vo
 
 - **File not listed under `speakers` (or `speakers` omitted):** All speakers in that file are enabled. Other voice files in your `voice_directory` are never disabled just because you filtered one file.
 - **File listed with specific `ids`:** Only the listed speaker IDs from that file are used.
-- **File listed with an empty `ids: []` list:** **No** speakers from that file will be used. *(The default `config.yaml` template includes `en_GB-vctk-medium.onnx` with `ids: []` as a placeholder — add the IDs you want, or remove that entry to allow all speakers in the file.)*
+- **File listed with an empty `ids: []` list:** **No** speakers from that file will be used. To allow all speakers in a file, remove its entry from `speakers` instead. The default `config.yaml` starts with `speakers: []` so all speakers in every installed voice file are enabled by default.
 
 ### Finding Speaker IDs
 

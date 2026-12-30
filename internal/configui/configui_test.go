@@ -91,3 +91,62 @@ func TestApplyXPlaneInstallPath(t *testing.T) {
 		t.Fatalf("manual override changed: %v", atc["atc_fixes_file"])
 	}
 }
+
+func TestConfigAPIUpdateMultipleSpeakers(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	original := []byte("d9:\n  traffic_engine: vat\natc:\n  voices:\n    piper:\n      voice_directory: /voices\n      speakers: []\n")
+	if err := os.WriteFile(path, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(path, dir)
+	putSpeakers := func(speakers []map[string]any) string {
+		t.Helper()
+		payload := map[string]any{"config": map[string]any{
+			"d9": map[string]any{"traffic_engine": "vat"},
+			"atc": map[string]any{
+				"voices": map[string]any{
+					"piper": map[string]any{
+						"voice_directory": "/voices",
+						"speakers":        speakers,
+					},
+				},
+			},
+		}}
+		body, _ := json.Marshal(payload)
+		put := httptest.NewRecorder()
+		s.Handler().ServeHTTP(put, httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body)))
+		if put.Code != http.StatusOK {
+			t.Fatalf("PUT status = %d: %s", put.Code, put.Body.String())
+		}
+		saved, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(saved)
+	}
+
+	// Add two speaker files
+	saved := putSpeakers([]map[string]any{
+		{"voice_file": "en_GB-vctk-medium.onnx", "ids": []int{3, 7}},
+		{"voice_file": "en_US-libritts_r-medium.onnx", "ids": []int{0, 5}},
+	})
+	if !strings.Contains(saved, "en_GB-vctk-medium.onnx") || !strings.Contains(saved, "en_US-libritts_r-medium.onnx") {
+		t.Fatalf("expected both speaker files to be saved:\n%s", saved)
+	}
+
+	// Remove the first speaker file
+	saved = putSpeakers([]map[string]any{
+		{"voice_file": "en_US-libritts_r-medium.onnx", "ids": []int{0, 5}},
+	})
+	if strings.Contains(saved, "en_GB-vctk-medium.onnx") || !strings.Contains(saved, "en_US-libritts_r-medium.onnx") {
+		t.Fatalf("expected only second speaker file to remain:\n%s", saved)
+	}
+
+	// Remove all speaker files
+	saved = putSpeakers([]map[string]any{})
+	if !strings.Contains(saved, "speakers: []") {
+		t.Fatalf("expected empty speakers sequence:\n%s", saved)
+	}
+}

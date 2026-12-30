@@ -18,6 +18,13 @@ const overrides = {
   "atc.airports_data_file": { type: "file" },
   "atc.voices.piper.application": { type: "file" },
   "atc.voices.piper.voice_directory": { type: "directory" },
+  "atc.voices.piper.speakers": {
+    type: "object-array",
+    itemLabel: "Speaker File",
+    addLabel: "+ Add Speaker File",
+    template: { voice_file: "", ids: [] },
+    fieldTypes: { ids: "integer" }
+  },
   "atc.voices.sox.application": { type: "file" },
   "atc.message_buffer_size": { type: "number", step: 1, min: 1 },
   "atc.voices.handoff_valediction_factor": { type: "number", step: 1, min: 1 },
@@ -82,15 +89,20 @@ function el(tag, attrs = {}, text = "") {
   return node;
 }
 
-function createScalar(key, value, path) {
+function createScalar(key, value, path, fieldName = "") {
   const override = overrides[path] || {};
   const wrapper = el("div", { class: "field" });
   wrapper.appendChild(el("label", { for: `field-${path}` }, prettyName(key)));
 
+  const assignTarget = (input) => {
+    if (fieldName) input.dataset.field = fieldName;
+    else input.dataset.path = path;
+  };
+
   if (typeof value === "boolean" || override.type === "checkbox") {
     const input = el("input", { id: `field-${path}`, type: "checkbox" });
     input.checked = Boolean(value);
-    input.dataset.path = path;
+    assignTarget(input);
     input.dataset.type = "boolean";
     wrapper.appendChild(input);
   } else if (override.type === "radio") {
@@ -99,7 +111,7 @@ function createScalar(key, value, path) {
       const row = el("label", { class: "radio-row" });
       const input = el("input", { type: "radio", name: `radio-${path}`, value: option });
       input.checked = value === option;
-      input.dataset.path = path;
+      assignTarget(input);
       input.dataset.type = "string";
       row.appendChild(input);
       row.appendChild(document.createTextNode(` ${option}`));
@@ -109,7 +121,7 @@ function createScalar(key, value, path) {
   } else if (override.type === "file" || override.type === "directory") {
     const control = el("div", { class: "path-control" });
     const input = el("input", { id: `field-${path}`, type: "text", value: value == null ? "" : String(value) });
-    input.dataset.path = path;
+    assignTarget(input);
     input.dataset.type = typeof value === "number" ? "number" : "string";
     if (path === "d9.xplane_install_path") {
       input.addEventListener("change", () => updateDerivedAtcPaths(input.value));
@@ -121,7 +133,8 @@ function createScalar(key, value, path) {
     const input = el("input", { id: `field-${path}`, type: typeof value === "number" ? "number" : "text", value: value == null ? "" : String(value) });
     if (override.step) input.step = String(override.step);
     if (override.min != null) input.min = String(override.min);
-    input.dataset.path = path;
+    if (key === "voice_file") input.placeholder = "en_GB-vctk-medium.onnx";
+    assignTarget(input);
     input.dataset.type = typeof value === "number" ? (Number.isInteger(value) ? "integer" : "number") : "string";
     wrapper.appendChild(input);
   }
@@ -155,39 +168,76 @@ function readValue(input) {
   return input.value;
 }
 
+function readArrayValues(row) {
+  const values = [];
+  for (const input of row.querySelectorAll(".array-input")) {
+    if (row.dataset.itemType === "integer") {
+      const raw = input.value.trim();
+      if (raw === "") continue;
+      const parsed = parseInt(raw, 10);
+      if (!Number.isNaN(parsed)) values.push(parsed);
+    } else if (row.dataset.itemType === "number") {
+      const raw = input.value.trim();
+      if (raw === "") continue;
+      const parsed = parseFloat(raw);
+      if (!Number.isNaN(parsed)) values.push(parsed);
+    } else {
+      values.push(input.value);
+    }
+  }
+  return values;
+}
+
 function collect() {
   const copy = JSON.parse(JSON.stringify(state.config));
   for (const input of document.querySelectorAll("[data-path]")) {
+    if (input.closest(".object-array")) continue;
     const value = readValue(input);
     if (value !== undefined) setAtPath(copy, input.dataset.path, value);
   }
   for (const row of document.querySelectorAll(".array[data-path]")) {
-    const values = [...row.querySelectorAll(".array-input")].map(input => {
-      if (row.dataset.itemType === "integer") return parseInt(input.value, 10);
-      if (row.dataset.itemType === "number" ) return parseFloat(input.value);
-      return input.value;
-    });
-    setAtPath(copy, row.dataset.path, values);
+    if (row.closest(".object-array")) continue;
+    setAtPath(copy, row.dataset.path, readArrayValues(row));
+  }
+  for (const group of document.querySelectorAll(".object-array[data-object-array-path]")) {
+    const items = [];
+    for (const card of group.querySelectorAll(".object-array-item")) {
+      const item = card._original ? JSON.parse(JSON.stringify(card._original)) : {};
+      for (const input of card.querySelectorAll("[data-field]")) {
+        const value = readValue(input);
+        if (value !== undefined) item[input.dataset.field] = value;
+      }
+      for (const row of card.querySelectorAll(".array[data-array-field]")) {
+        item[row.dataset.arrayField] = readArrayValues(row);
+      }
+      items.push(item);
+    }
+    setAtPath(copy, group.dataset.objectArrayPath, items);
   }
   return copy;
 }
 
-function createArray(key, values, path, showTitle = true) {
-  const itemType = typeof values[0] === "number" ? (Number.isInteger(values[0]) ? "integer" : "number") : "string";
-  const wrapper = el("div", { class: "array", path });
-  wrapper.dataset.path = path;
+function createArray(key, values, path, showTitle = true, forcedItemType = null, fieldName = "") {
+  const itemType = forcedItemType || (values.length > 0 && typeof values[0] === "number" ? (Number.isInteger(values[0]) ? "integer" : "number") : "string");
+  const wrapper = el("div", { class: "array" });
+  if (fieldName) wrapper.dataset.arrayField = fieldName;
+  else wrapper.dataset.path = path;
   wrapper.dataset.itemType = itemType;
   if (showTitle) {
     const title = el("label", {}, prettyName(key));
     wrapper.appendChild(title);
   }
 
-  const addRow = (value = itemType === "integer" ? 0 : itemType === "number" ? 0 : "") => {
+  const rows = el("div", { class: "array-rows" });
+  wrapper.appendChild(rows);
+
+  const addRow = (value = itemType === "integer" || itemType === "number" ? 0 : "") => {
     const row = el("div", { class: "array-row" });
     const input = el("input", { class: "array-input", type: itemType === "string" ? "text" : "number", value: String(value) });
+    if (itemType === "integer") input.step = "1";
     const remove = el("button", { type: "button" }, "Remove");
     remove.addEventListener("click", () => row.remove());
-    row.appendChild(input); row.appendChild(remove); wrapper.appendChild(row);
+    row.appendChild(input); row.appendChild(remove); rows.appendChild(row);
   };
   values.forEach(addRow);
   const add = el("button", { type: "button", class: "array-add" }, "+ Add");
@@ -196,8 +246,17 @@ function createArray(key, values, path, showTitle = true) {
   return wrapper;
 }
 
-function createObjectCard(key, value, path) {
-  const card = el("div", { class: "object-card" });
+function createObjectCard(label, value, path, options = {}) {
+  const card = el("div", { class: options.dynamic ? "object-card object-array-item" : "object-card" });
+  if (options.dynamic) {
+    card._original = JSON.parse(JSON.stringify(value));
+    const header = el("div", { class: "object-array-item-header" });
+    header.appendChild(el("strong", {}, label));
+    const remove = el("button", { type: "button", class: "object-array-remove" }, "Remove");
+    remove.addEventListener("click", () => card.remove());
+    header.appendChild(remove);
+    card.appendChild(header);
+  }
 
   const orderedKeys = [];
   if (Object.prototype.hasOwnProperty.call(value, "voice_file")) orderedKeys.push("voice_file");
@@ -208,11 +267,17 @@ function createObjectCard(key, value, path) {
   for (const childKey of orderedKeys) {
     const childValue = value[childKey];
     const childPath = `${path}.${childKey}`;
+    const forcedType = options.fieldTypes ? options.fieldTypes[childKey] : null;
     if (childKey === "ids") {
       const details = el("details", { class: "speaker-ids" });
+      if (options.expandDetails) details.open = true;
       details.appendChild(el("summary", {}, "Speaker IDs"));
-      details.appendChild(createArray(childKey, childValue, childPath, false));
+      details.appendChild(createArray(childKey, Array.isArray(childValue) ? childValue : [], childPath, false, forcedType || "integer", options.dynamic ? childKey : ""));
       card.appendChild(details);
+    } else if (options.dynamic && Array.isArray(childValue) && childValue.every(item => typeof item !== "object" || item === null)) {
+      card.appendChild(createArray(childKey, childValue, childPath, true, forcedType, childKey));
+    } else if (options.dynamic && (childValue === null || typeof childValue !== "object")) {
+      card.appendChild(createScalar(childKey, childValue, childPath, childKey));
     } else {
       card.appendChild(renderValue(childKey, childValue, childPath));
     }
@@ -220,13 +285,61 @@ function createObjectCard(key, value, path) {
   return card;
 }
 
+function defaultObjectTemplate(values, override) {
+  if (override.template) return JSON.parse(JSON.stringify(override.template));
+  const template = {};
+  if (values.length > 0 && values[0] && typeof values[0] === "object") {
+    for (const [k, v] of Object.entries(values[0])) {
+      if (Array.isArray(v)) template[k] = [];
+      else if (typeof v === "boolean") template[k] = false;
+      else if (typeof v === "number") template[k] = 0;
+      else template[k] = "";
+    }
+  }
+  return template;
+}
+
+function createObjectArray(key, values, path, override = {}) {
+  const wrapper = el("div", { class: "object-card object-array" });
+  wrapper.dataset.objectArrayPath = path;
+
+  const header = el("div", { class: "object-array-header" });
+  header.appendChild(el("strong", {}, prettyName(key)));
+  wrapper.appendChild(header);
+
+  const itemsContainer = el("div", { class: "object-array-items" });
+  wrapper.appendChild(itemsContainer);
+
+  let nextId = 0;
+  const addItem = (item, expandDetails = false) => {
+    const label = override.itemLabel || prettyName(key);
+    const card = createObjectCard(label, item, `${path}.${nextId++}`, {
+      dynamic: true,
+      expandDetails,
+      fieldTypes: override.fieldTypes
+    });
+    itemsContainer.appendChild(card);
+  };
+
+  values.forEach(item => addItem(item, false));
+
+  const add = el("button", { type: "button", class: "array-add" }, override.addLabel || "+ Add");
+  add.addEventListener("click", () => addItem(defaultObjectTemplate(values, override), true));
+  wrapper.appendChild(add);
+
+  return wrapper;
+}
+
 function renderValue(key, value, path) {
+  const override = overrides[path] || {};
+  if (override.type === "object-array") {
+    return createObjectArray(key, Array.isArray(value) ? value : [], path, override);
+  }
   if (Array.isArray(value)) {
-    if (value.every(item => typeof item !== "object" || item === null)) return createArray(key, value, path);
-    const card = el("div", { class: "object-card" });
-    card.appendChild(el("strong", {}, prettyName(key)));
-    value.forEach((item, index) => card.appendChild(createObjectCard(String(index + 1), item, `${path}.${index}`)));
-    return card;
+    if (value.length > 0 && value.every(item => item !== null && typeof item === "object" && !Array.isArray(item))) {
+      return createObjectArray(key, value, path, override);
+    }
+    return createArray(key, value, path);
   }
   if (value !== null && typeof value === "object") {
     const wrapper = el("div");
@@ -301,13 +414,15 @@ async function saveConfig() {
   const button = $("#save");
   button.disabled = true;
   try {
+    const submitted = collect();
     const response = await fetch("/api/config", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ config: collect() })
+      body: JSON.stringify({ config: submitted })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not save configuration");
+    state.config = submitted;
     status.className = "success";
     status.textContent = "Configuration saved. Restart decimal-niner for changes to take effect.";
   } catch (error) {

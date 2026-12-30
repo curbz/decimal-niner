@@ -33,12 +33,17 @@ button:hover { filter: brightness(1.08); }
 .path-control input { flex: 1; }
 .path-control button { background: transparent; color: var(--accent); }
 .array { display: grid; gap: 8px; }
+.array-rows { display: grid; gap: 8px; }
 .array-row { display: flex; gap: 8px; }
 .array-row input { flex: 1; }
 .array-row button { background: transparent; border-color: var(--danger); color: var(--danger); padding: 7px 10px; }
 .array-add { width: fit-content; margin-top: 4px; background: transparent; color: var(--accent); }
 .object-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-top: 10px; }
 .object-card .field { grid-template-columns: 140px 1fr; }
+.object-array-header, .object-array-item-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.object-array-items { display: grid; gap: 8px; }
+.object-array-remove { background: transparent; border-color: var(--danger); color: var(--danger); padding: 5px 10px; font-size: 13px; }
+.object-array > .array-add { margin-top: 10px; }
 .tabs { display:flex; gap:6px; margin:24px 0 16px; border-bottom:1px solid var(--border); }
 .tab { border:0; border-radius:7px 7px 0 0; background:transparent; color:var(--muted); padding:11px 18px; }
 .tab.active { background:var(--panel); color:var(--text); border:1px solid var(--border); border-bottom-color:var(--panel); }
