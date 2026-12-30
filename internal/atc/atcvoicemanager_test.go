@@ -403,6 +403,11 @@ func TestValidatePhrase(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name:    "Valid: Simple delay variable and macro",
+			phrase:  "{WHEN $DELAY GT 0 SAY `{@DELAY}`}",
+			wantErr: false,
+		},
+		{
 			name:    "Valid: Parameterized macro with ratio suffix",
 			phrase:  "via {@SID(false):0.5}",
 			wantErr: false,

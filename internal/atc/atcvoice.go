@@ -373,6 +373,7 @@ func (s *Service) newPCLContext(ac *Aircraft, role string) pcl.PCLContext {
 	return pcl.PCLContext{
 		// --- RAW DATA ($) ---
 		"$VECTORING": func(args ...string) interface{} { return ac.Flight.Vectoring },
+		"$DELAY":     func(args ...string) interface{} { return ac.Flight.DepartureDelay },
 		"$ALTITUDE":  func(args ...string) interface{} { return int(math.Round(ac.Flight.Position.Altitude)) },
 		"$CALLSIGN":  func(args ...string) interface{} { return strings.ToLower(ac.Flight.Comms.Callsign) },
 		"$FACILITY": func(args ...string) interface{} {
@@ -604,6 +605,12 @@ func (s *Service) newPCLContext(ac *Aircraft, role string) pcl.PCLContext {
 		"@HANDOFF":    func(args ...string) interface{} { return s.generateHandoffPhrase(ac) },
 		"@VALEDICTION": func(args ...string) interface{} {
 			return s.generateValediction(1)
+		},
+		"@DELAY": func(args ...string) interface{} {
+			if ac.Flight.DepartureDelay == 0 {
+				return ""
+			}
+			return fmt.Sprintf("expect a delay of around %d minutes", ac.Flight.DepartureDelay)
 		},
 		"@HOLD_FIX": func(args ...string) interface{} {
 			var r string

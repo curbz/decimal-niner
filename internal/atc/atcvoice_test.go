@@ -859,3 +859,35 @@ func TestSelectWeightedExchangeFrom(t *testing.T) {
 		}
 	})
 }
+
+func TestPCLDelayVariableAndMacro(t *testing.T) {
+	tests := []struct {
+		name      string
+		delay     int
+		wantRaw   int
+		wantMacro string
+	}{
+		{name: "zero delay", delay: 0, wantRaw: 0, wantMacro: ""},
+		{name: "positive delay", delay: 15, wantRaw: 15, wantMacro: "expect a delay of around 15 minutes"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ac := &Aircraft{
+				Registration: "G-TEST",
+				Flight:       Flight{DepartureDelay: tt.delay},
+			}
+			ctx := (&Service{}).newPCLContext(ac, "Ground")
+
+			gotRaw, ok := ctx["$DELAY"]().(int)
+			if !ok || gotRaw != tt.wantRaw {
+				t.Fatalf("$DELAY() = %v (%T); want %d (int)", ctx["$DELAY"](), ctx["$DELAY"](), tt.wantRaw)
+			}
+
+			gotMacro, ok := ctx["@DELAY"]().(string)
+			if !ok || gotMacro != tt.wantMacro {
+				t.Fatalf("@DELAY() = %q; want %q", gotMacro, tt.wantMacro)
+			}
+		})
+	}
+}
