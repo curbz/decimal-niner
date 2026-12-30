@@ -3,6 +3,7 @@ package atc
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -92,45 +93,63 @@ func NewVoiceManager(cfg *config) *VoiceManager {
 	return vm
 }
 
+func loadAndValidatePhrases(filePath string) (map[string][]Exchange, error) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	var data map[string][]Exchange
+	if err := json.NewDecoder(file).Decode(&data); err != nil {
+		return nil, err
+	}
+
+	// Validate every phrase in the file
+	for category, exchanges := range data {
+		totalWeight := 0.0
+		for i, ex := range exchanges {
+			// Validate Pilot side
+			if err := validatePhrase(ex.Pilot); err != nil {
+				return nil, fmt.Errorf("[%s] Exchange %d (Pilot): %v", category, i+1, err)
+			}
+			// Validate ATC side
+			if err := validatePhrase(ex.ATC); err != nil {
+				return nil, fmt.Errorf("[%s] Exchange %d (ATC): %v", category, i+1, err)
+			}
+			// Validate required metadata
+			if ex.Initiator != "pilot" && ex.Initiator != "atc" {
+				return nil, fmt.Errorf("[%s] Exchange %d: invalid initiator '%s'", category, i+1, ex.Initiator)
+			}
+			// Validate optional weighting
+			if err := validateWeighting(ex.Weighting); err != nil {
+				return nil, fmt.Errorf("[%s] Exchange %d: %v", category, i+1, err)
+			}
+			totalWeight += exchangeWeight(ex)
+		}
+		if len(exchanges) > 0 && totalWeight <= 0 {
+			return nil, fmt.Errorf("[%s] total phrase weighting must be greater than 0", category)
+		}
+	}
+	return data, nil
+}
+
+func validateWeighting(weighting *float64) error {
+	if weighting == nil {
+		return nil
+	}
+	if math.IsNaN(*weighting) || math.IsInf(*weighting, 0) || *weighting < 0 {
+		return fmt.Errorf("invalid weighting %v: must be a non-negative finite number", *weighting)
+	}
+	return nil
+}
+
 func (vm *VoiceManager) loadPhrases() {
 	// ... [Previous binary and directory checks remain unchanged] ...
 
-	// Helper to load and validate a phrase map
-	loadAndValidate := func(filePath string) (map[string][]Exchange, error) {
-		file, err := os.Open(filePath)
-		if err != nil {
-			return nil, err
-		}
-		defer file.Close()
-
-		var data map[string][]Exchange
-		if err := json.NewDecoder(file).Decode(&data); err != nil {
-			return nil, err
-		}
-
-		// Validate every phrase in the file
-		for category, exchanges := range data {
-			for i, ex := range exchanges {
-				// Validate Pilot side
-				if err := validatePhrase(ex.Pilot); err != nil {
-					return nil, fmt.Errorf("[%s] Exchange %d (Pilot): %v", category, i+1, err)
-				}
-				// Validate ATC side
-				if err := validatePhrase(ex.ATC); err != nil {
-					return nil, fmt.Errorf("[%s] Exchange %d (ATC): %v", category, i+1, err)
-				}
-				// Validate required metadata
-				if ex.Initiator != "pilot" && ex.Initiator != "atc" {
-					return nil, fmt.Errorf("[%s] Exchange %d: invalid initiator '%s'", category, i+1, ex.Initiator)
-				}
-			}
-		}
-		return data, nil
-	}
-
 	// Process Main Phrases
 	phraseFile := filepath.Join(d9.Resources, "phrases.json")
-	phrases, err := loadAndValidate(phraseFile)
+	phrases, err := loadAndValidatePhrases(phraseFile)
 	if err != nil {
 		logger.Log.Fatalf("PCL Syntax Error in %s: %v", phraseFile, err)
 		return
@@ -138,7 +157,7 @@ func (vm *VoiceManager) loadPhrases() {
 
 	// Process Unicom Phrases
 	unicomPhraseFile := filepath.Join(d9.Resources, "phrases_unicom.json")
-	unicomPhrases, err := loadAndValidate(unicomPhraseFile)
+	unicomPhrases, err := loadAndValidatePhrases(unicomPhraseFile)
 	if err != nil {
 		logger.Log.Fatalf("PCL Syntax Error in %s: %v", unicomPhraseFile, err)
 		return
