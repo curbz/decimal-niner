@@ -94,3 +94,35 @@ When no explicit `-config` or `D9_CONFIG_PATH` is used, the application creates 
 - Windows resources: `%LOCALAPPDATA%\decimal-niner\resources`
 
 On first launch, decimal-niner copies packaged defaults from `default-config/config.yaml` and `default-config/resources/`, or from source-development `config.yaml` and `resources/`. Existing user files are never overwritten. `D9_RESOURCES_PATH` overrides the resources location, and `-config` or `D9_CONFIG_PATH` overrides the configuration location.
+
+## Com radio transmit datarefs
+
+By default, decimal-niner detects radio transmissions using the built-in X-Plane datarefs for COM1 and COM2. Third-party plugins may expose transmit state through different datarefs. The optional `com_transmit_datarefs` section lets you specify them:
+
+```yaml
+com_transmit_datarefs:
+  com1:
+    dataref: "plugin/vendor/com1_tx"
+    transmitting_value: 1
+  com2:
+    dataref: "plugin/vendor/com2_tx"
+    transmitting_value: 1
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `com_transmit_datarefs.com1.dataref` | string | Dataref name indicating COM1 is transmitting. Empty uses the built-in dataref. |
+| `com_transmit_datarefs.com1.transmitting_value` | integer | Value of the dataref that means COM1 is transmitting. |
+| `com_transmit_datarefs.com2.dataref` | string | Dataref name indicating COM2 is transmitting. Empty uses the built-in dataref. |
+| `com_transmit_datarefs.com2.transmitting_value` | integer | Value of the dataref that means COM2 is transmitting. |
+
+Behaviour:
+
+- Only integer datarefs are supported, matching the built-in datarefs.
+- User-defined datarefs are subscribed in the same way as the built-in datarefs.
+- If a user-defined dataref is configured but cannot be subscribed (for example an unknown name), an error is logged and the built-in dataref is used for that radio.
+- If `dataref` is empty, the built-in dataref is checked and `transmitting_value` is ignored.
+- Validation rejects dataref names containing whitespace and non-integer `transmitting_value` values.
+- Changes require restarting decimal-niner.
+
+The editor renders these fields automatically. The `transmitting_value` fields use an integer-only number override in `web/config.js`.

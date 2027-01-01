@@ -57,6 +57,22 @@ func TestConfigValidation(t *testing.T) {
 		{name: "valid engine", config: map[string]any{"d9": map[string]any{"traffic_engine": "vat"}}},
 		{name: "invalid engine", config: map[string]any{"d9": map[string]any{"traffic_engine": "unknown"}}, wantErr: true},
 		{name: "invalid refresh", config: map[string]any{"vat": map[string]any{"refresh_interval_seconds": float64(-1)}}, wantErr: true},
+		{name: "valid com transmit", config: map[string]any{"com_transmit_datarefs": map[string]any{
+			"com1": map[string]any{"dataref": "plugin/vendor/com1_tx", "transmitting_value": float64(2)},
+			"com2": map[string]any{"dataref": "", "transmitting_value": float64(1)},
+		}}},
+		{name: "com transmit fractional value", config: map[string]any{"com_transmit_datarefs": map[string]any{
+			"com1": map[string]any{"transmitting_value": 1.5},
+		}}, wantErr: true},
+		{name: "com transmit string value", config: map[string]any{"com_transmit_datarefs": map[string]any{
+			"com2": map[string]any{"transmitting_value": "1"},
+		}}, wantErr: true},
+		{name: "com transmit dataref with whitespace", config: map[string]any{"com_transmit_datarefs": map[string]any{
+			"com1": map[string]any{"dataref": "bad name"},
+		}}, wantErr: true},
+		{name: "com transmit dataref not a string", config: map[string]any{"com_transmit_datarefs": map[string]any{
+			"com1": map[string]any{"dataref": float64(5)},
+		}}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
