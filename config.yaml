@@ -10,6 +10,15 @@ d9:
 xplane_api:
     web_api_http_url: http://127.0.0.1:8086/api/v2
     web_api_websocket_url: ws://127.0.0.1:8086/api/v2
+    # Optional datarefs (e.g. from 3rd party plugins) indicating a com radio is transmitting.
+    # Integer datarefs only. Leave dataref empty to use the built-in X-Plane datarefs.
+com_transmit_datarefs:
+    com1:
+        dataref: ""
+        transmitting_value: 1
+    com2:
+        dataref: ""
+        transmitting_value: 1
 # ATC Settings
 atc:
     message_buffer_size: 40

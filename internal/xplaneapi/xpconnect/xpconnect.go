@@ -54,6 +54,18 @@ type config struct {
 		RestBaseURL  string `yaml:"web_api_http_url"`
 		WebSocketURL string `yaml:"web_api_websocket_url"`
 	} `yaml:"xplane_api"`
+	// Optional user-defined datarefs indicating com radio transmission (e.g. for 3rd party plugins).
+	// Only int values are supported.
+	ComTransmit struct {
+		Com1 comTransmitConfig `yaml:"com1"`
+		Com2 comTransmitConfig `yaml:"com2"`
+	} `yaml:"com_transmit_datarefs"`
+}
+
+type comTransmitConfig struct {
+	Dataref string `yaml:"dataref"`
+	// Value is the int value that indicates the radio is transmitting
+	Value int `yaml:"transmitting_value"`
 }
 
 func New(cfgPath string, atcService atc.ServiceInterface, readAircraftData bool) XPConnectInterface {
@@ -103,10 +115,34 @@ func (xpc *XPConnect) Start() {
 
 	logger.Log.Info("get dataref indices from x-plane web api")
 	// Get dataref indices via Web API REST
-	xpc.memSubscribeDataRefIndexMap, err = xpc.getDataRefIndices(simdata.SubscribeDatarefs)
+	subscribeDatarefs := append([]xpapimodel.Dataref{}, simdata.SubscribeDatarefs...)
+	userComDatarefs := []string{xpc.config.ComTransmit.Com1.Dataref, xpc.config.ComTransmit.Com2.Dataref}
+	for _, name := range userComDatarefs {
+		if name == "" {
+			continue
+		}
+		dup := false
+		for _, d := range subscribeDatarefs {
+			if d.Name == name {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			subscribeDatarefs = append(subscribeDatarefs, xpapimodel.Dataref{Name: name})
+		}
+	}
+	xpc.memSubscribeDataRefIndexMap, err = xpc.getDataRefIndices(subscribeDatarefs)
 	if err != nil {
 		logger.Log.Errorf("Failed to retrieve Dataref Indices via REST: %v", err)
 		return
+	}
+
+	// verify user-defined com transmit datarefs were subscribed
+	for _, name := range userComDatarefs {
+		if name != "" && xpc.getMemDataRefByName(xpc.memSubscribeDataRefIndexMap, name) == nil {
+			logger.Log.Errorf("Failed to subscribe to user-defined com transmit dataref %q: not returned by X-Plane", name)
+		}
 	}
 
 	// Log results
@@ -114,10 +150,10 @@ func (xpc *XPConnect) Start() {
 	for id, datarefInfo := range xpc.memSubscribeDataRefIndexMap {
 		logger.Log.Infof("  - %-40s -> ID: %d\n", datarefInfo.Name, id)
 	}
-	if len(xpc.memSubscribeDataRefIndexMap) == len(simdata.SubscribeDatarefs) {
+	if len(xpc.memSubscribeDataRefIndexMap) == len(subscribeDatarefs) {
 		logger.Log.Info("SUCCESS: All DataRef Indices received.")
 	} else if len(xpc.memSubscribeDataRefIndexMap) > 0 {
-		logger.Log.Errorf("Only %d of %d dataref indices were received", len(xpc.memSubscribeDataRefIndexMap), len(simdata.SubscribeDatarefs))
+		logger.Log.Errorf("Only %d of %d dataref indices were received", len(xpc.memSubscribeDataRefIndexMap), len(subscribeDatarefs))
 		// proceed but warn; some datarefs missing may limit functionality
 	} else {
 		logger.Log.Error("Received no dataref indices from X-Plane web API.")
@@ -705,32 +741,56 @@ func (xpc *XPConnect) updateWeatherData() {
 
 }
 
+// comTransmitting reports whether a com radio is transmitting, using the user-defined
+// dataref if configured and subscribed, otherwise the hardcoded dataref.
+func (xpc *XPConnect) comTransmitting(userCfg comTransmitConfig, defaultDataref string) (bool, error) {
+	if userCfg.Dataref != "" {
+		if xpc.getMemDataRefByName(xpc.memSubscribeDataRefIndexMap, userCfg.Dataref) != nil {
+			val, err := xpc.getMemDataRefValue(xpc.memSubscribeDataRefIndexMap, userCfg.Dataref, 0)
+			if err != nil {
+				return false, err
+			}
+			switch v := val.(type) {
+			case int:
+				return v == userCfg.Value, nil
+			case float64:
+				return int(v) == userCfg.Value, nil
+			case nil:
+				return false, fmt.Errorf("user-defined dataref %s has no value", userCfg.Dataref)
+			default:
+				return false, fmt.Errorf("user-defined dataref %s has unsupported type %T (int expected)", userCfg.Dataref, val)
+			}
+		}
+		logger.Log.Errorf("user-defined com transmit dataref %q is not subscribed - falling back to %s", userCfg.Dataref, defaultDataref)
+	}
+
+	val, err := xpc.getMemDataRefValue(xpc.memSubscribeDataRefIndexMap, defaultDataref, 0)
+	if err != nil {
+		return false, err
+	}
+	switch v := val.(type) {
+	case int:
+		return v == 1, nil
+	case float64:
+		return int(v) == 1, nil
+	default:
+		return false, fmt.Errorf("unexpected type %T for dataref %s", val, defaultDataref)
+	}
+}
+
 // determine if user has changed tuned frequencies and inform the ATC service if they have
 func (xpc *XPConnect) updateUserData() {
 
 	// check for radio activity
-	com1ActivityVal, errC1a := xpc.getMemDataRefValue(xpc.memSubscribeDataRefIndexMap, simdata.DRSimATCCom1Active, 0)
-	com2ActivityVal, errC2a := xpc.getMemDataRefValue(xpc.memSubscribeDataRefIndexMap, simdata.DRSimATCCom2Active, 0)
+	com1Transmitting, errC1a := xpc.comTransmitting(xpc.config.ComTransmit.Com1, simdata.DRSimATCCom1Active)
+	com2Transmitting, errC2a := xpc.comTransmitting(xpc.config.ComTransmit.Com2, simdata.DRSimATCCom2Active)
 	if errC1a != nil || errC2a != nil {
-		// log but don't return as we can still update user state with frequencies/facilities if we have those
 		logErrors(errC1a, errC2a)
-	}
-
-	// check we got values
-	if com1ActivityVal == nil || com2ActivityVal == nil {
 		logger.Log.Warn("couldn't validate radio activity - com1 or com2 dataref values are not available")
 		return
 	}
 
-	// convert to target types
-	ca1, caOk1 := com1ActivityVal.(float64)
-	ca2, caOk2 := com2ActivityVal.(float64)
-	if !caOk1 || !caOk2 {
-		logger.Log.Error("unexpected types for com radio activity datarefs")
-		return
-	}
-
-	transmitting := ca1 == 1 || ca2 == 1
+	transmitting := com1Transmitting || com2Transmitting
 	xpc.atcService.SetRadioMute(transmitting)
 
 	// get updated comms

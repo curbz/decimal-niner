@@ -34,6 +34,8 @@ const overrides = {
   "d9traffic.flight_plan_directory": { type: "directory" },
   "d9traffic.monitoring_radius_nm": { type: "number", step: 1, min: 1 },
   "d9traffic.max_monitored_aircraft": { type: "number", step: 1, min: 1, max: 2147483647 },
+  "com_transmit_datarefs.com1.transmitting_value": { type: "number", step: 1 },
+  "com_transmit_datarefs.com2.transmitting_value": { type: "number", step: 1 },
   "d9.resources_path": { type: "directory" },
   "d9.xplane_install_path": { type: "directory" }
 };

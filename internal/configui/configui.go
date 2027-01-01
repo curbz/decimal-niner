@@ -394,6 +394,49 @@ func validateConfig(config map[string]any) error {
 			}
 		}
 	}
+	if err := validateComTransmit(config); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateComTransmit checks the optional user-defined com transmit datarefs.
+func validateComTransmit(config map[string]any) error {
+	section, ok := config["com_transmit_datarefs"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, com := range []string{"com1", "com2"} {
+		entry, ok := section[com].(map[string]any)
+		if !ok {
+			continue
+		}
+		if raw, exists := entry["dataref"]; exists && raw != nil {
+			name, isString := raw.(string)
+			if !isString {
+				return fmt.Errorf("com_transmit_datarefs.%s.dataref must be a string", com)
+			}
+			if name != strings.TrimSpace(name) || strings.ContainsAny(name, " \t\r\n") {
+				return fmt.Errorf("com_transmit_datarefs.%s.dataref must not contain whitespace", com)
+			}
+		}
+		if raw, exists := entry["transmitting_value"]; exists {
+			var value float64
+			switch v := raw.(type) {
+			case float64:
+				value = v
+			case int:
+				value = float64(v)
+			case int64:
+				value = float64(v)
+			default:
+				return fmt.Errorf("com_transmit_datarefs.%s.transmitting_value must be an integer", com)
+			}
+			if value != float64(int64(value)) {
+				return fmt.Errorf("com_transmit_datarefs.%s.transmitting_value must be an integer", com)
+			}
+		}
+	}
 	return nil
 }
 
