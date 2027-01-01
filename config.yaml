@@ -84,5 +84,7 @@ d9traffic:
     #flight_plan_directory: "/home/dmorris/decimal-niner/X-Plane"   # uses traffic global bgl
     flight_plan_directory: /home/dmorris/decimal-niner/X-Plane/Resources/plugins/Traffic Global
     monitoring_radius_nm: 50
+    # Maximum concurrently monitored D9 aircraft
+    max_monitored_aircraft: 80
 vat:
     refresh_interval_seconds: 2.5

@@ -19,6 +19,10 @@ func (e *D9TrafficEngine) checkForArrivalSpawns(icao string, day, h, m int) {
 	nowMins := (h * 60) + m
 
 	for _, f := range timeline.Arrivals {
+		if !e.hasAircraftCapacity() {
+			return
+		}
+
 		if f.ArrivalDayOfWeek != day {
 			continue
 		}
@@ -34,6 +38,10 @@ func (e *D9TrafficEngine) checkForArrivalSpawns(icao string, day, h, m int) {
 }
 
 func (e *D9TrafficEngine) spawnArrivalTraffic(f *flightplan.ScheduledFlight) {
+	if !e.hasAircraftCapacity() {
+		return
+	}
+
 	tta := e.timeDiffToScheduledArrival(f)
 
 	util.LogDebugWithLabel(f.AircraftRegistration, "spawning arrival flight schedDep %d:%d schedArr %d:%d remaining time to arrival %d",

@@ -145,6 +145,7 @@ dialog footer {
 .speaker-ids { margin-top: 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--field); }
 .speaker-ids summary { padding: 9px 10px; cursor: pointer; color: var(--accent); font-weight: 700; }
 .speaker-ids .array { padding: 10px; }
+.config-help { color: var(--muted); }
 @media (max-width: 650px) {
   .field { grid-template-columns: 1fr; gap: 5px; }
   header { align-items: flex-start; }
