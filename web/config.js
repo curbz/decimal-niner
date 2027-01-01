@@ -33,6 +33,7 @@ const overrides = {
   "trafficglobal.plugin_directory": { type: "directory" },
   "d9traffic.flight_plan_directory": { type: "directory" },
   "d9traffic.monitoring_radius_nm": { type: "number", step: 1, min: 1 },
+  "d9traffic.max_monitored_aircraft": { type: "number", step: 1, min: 1, max: 2147483647 },
   "d9.resources_path": { type: "directory" },
   "d9.xplane_install_path": { type: "directory" }
 };
@@ -133,6 +134,8 @@ function createScalar(key, value, path, fieldName = "") {
     const input = el("input", { id: `field-${path}`, type: typeof value === "number" ? "number" : "text", value: value == null ? "" : String(value) });
     if (override.step) input.step = String(override.step);
     if (override.min != null) input.min = String(override.min);
+    if (override.max != null) input.max = String(override.max);
+    if (path === "d9traffic.max_monitored_aircraft") input.required = true;
     if (key === "voice_file") input.placeholder = "en_GB-vctk-medium.onnx";
     assignTarget(input);
     input.dataset.type = typeof value === "number" ? (Number.isInteger(value) ? "integer" : "number") : "string";
@@ -163,6 +166,7 @@ function setAtPath(config, path, value) {
 function readValue(input) {
   if (input.type === "radio") return input.checked ? input.value : undefined;
   if (input.dataset.type === "boolean") return input.checked;
+  if (input.dataset.path === "d9traffic.max_monitored_aircraft") return Number(input.value);
   if (input.dataset.type === "integer") return parseInt(input.value, 10);
   if (input.dataset.type === "number") return parseFloat(input.value);
   return input.value;
@@ -414,6 +418,8 @@ async function saveConfig() {
   const button = $("#save");
   button.disabled = true;
   try {
+    const maximum = document.querySelector('[data-path="d9traffic.max_monitored_aircraft"]');
+    if (maximum && !maximum.reportValidity()) return;
     const submitted = collect();
     const response = await fetch("/api/config", {
       method: "PUT",

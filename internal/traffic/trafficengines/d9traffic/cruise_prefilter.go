@@ -146,7 +146,7 @@ func (e *D9TrafficEngine) spatialTileKey(lat, lon float64) string {
 }
 
 func (e *D9TrafficEngine) checkForInProgressCruiseSpawns(day, h, m int) {
-	if e.AtcService == nil || len(e.CruiseRouteIndex) == 0 {
+	if !e.hasAircraftCapacity() || e.AtcService == nil || len(e.CruiseRouteIndex) == 0 {
 		return
 	}
 
@@ -159,6 +159,9 @@ func (e *D9TrafficEngine) checkForInProgressCruiseSpawns(day, h, m int) {
 	candidates := e.findInProgressCruiseSchedules(currentWeekMins, userPos, e.monitoringRadiusNM())
 
 	for _, f := range candidates {
+		if !e.hasAircraftCapacity() {
+			return
+		}
 		if e.isCurrentlyActive(f.AircraftRegistration, f.Number) {
 			continue
 		}

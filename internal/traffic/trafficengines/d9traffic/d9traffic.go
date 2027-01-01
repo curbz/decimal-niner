@@ -23,25 +23,27 @@ import (
 
 type D9TrafficEngine struct {
 	traffic.CommonTrafficEngine
-	AirportSchedules    map[string]*AirportTimeline
-	FlightPlanPath      string
-	MonitoringRadiusNM  float64
-	ActiveAircraft      map[string]*atc.Aircraft
-	AllSchedules        []flightplan.ScheduledFlight
-	initialised         bool
-	OccupiedParking     map[string]string
-	AirportConfig       map[string]ActiveRunwaySet
-	RunwayLocks         map[string]*RunwayLock
-	RunwayQueues        map[string]map[string]time.Time
-	CruiseRouteIndex    []CruiseRouteIndexEntry
-	CruiseSpatialIndex  map[string][]int
-	CruiseTemporalIndex map[int][]int
+	AirportSchedules     map[string]*AirportTimeline
+	FlightPlanPath       string
+	MonitoringRadiusNM   float64
+	ActiveAircraft       map[string]*atc.Aircraft
+	AllSchedules         []flightplan.ScheduledFlight
+	initialised          bool
+	OccupiedParking      map[string]string
+	AirportConfig        map[string]ActiveRunwaySet
+	RunwayLocks          map[string]*RunwayLock
+	RunwayQueues         map[string]map[string]time.Time
+	CruiseRouteIndex     []CruiseRouteIndexEntry
+	CruiseSpatialIndex   map[string][]int
+	CruiseTemporalIndex  map[int][]int
+	MaxMonitoredAircraft int
 }
 
 type D9TrafficConfig struct {
 	D9Traffic struct {
-		FlightPlanPath     string  `yaml:"flight_plan_directory"`
-		MonitoringRadiusNM float64 `yaml:"monitoring_radius_nm"`
+		FlightPlanPath       string  `yaml:"flight_plan_directory"`
+		MonitoringRadiusNM   float64 `yaml:"monitoring_radius_nm"`
+		MaxMonitoredAircraft int     `yaml:"max_monitored_aircraft"`
 	} `yaml:"d9traffic"`
 }
 
@@ -113,6 +115,8 @@ const (
 	CRUISE_PREFILTER_SAMPLE_STEP_NM = 40.0
 	CRUISE_PREFILTER_BIN_MINS       = 10
 	CRUISE_PREFILTER_BIN_RANGE      = 1
+
+	DEFAULT_MAX_MONITORED_AIRCRAFT = 80
 )
 
 func New(cfgPath string) (atc.TrafficEngine, error) {
@@ -127,16 +131,22 @@ func New(cfgPath string) (atc.TrafficEngine, error) {
 		monitoringRadiusNM = DEFAULT_MONITORING_RADIUS_NM
 	}
 
+	maxMonitoredAircraft := cfg.D9Traffic.MaxMonitoredAircraft
+	if maxMonitoredAircraft <= 0 {
+		maxMonitoredAircraft = DEFAULT_MAX_MONITORED_AIRCRAFT
+	}
+
 	return &D9TrafficEngine{
-		FlightPlanPath:      cfg.D9Traffic.FlightPlanPath,
-		MonitoringRadiusNM:  monitoringRadiusNM,
-		ActiveAircraft:      make(map[string]*atc.Aircraft),
-		OccupiedParking:     make(map[string]string),
-		AirportConfig:       make(map[string]ActiveRunwaySet),
-		RunwayLocks:         make(map[string]*RunwayLock), // Key is a unique Runway ID (e.g., "EGLL-09L-27R")
-		RunwayQueues:        make(map[string]map[string]time.Time),
-		CruiseSpatialIndex:  make(map[string][]int),
-		CruiseTemporalIndex: make(map[int][]int),
+		FlightPlanPath:       cfg.D9Traffic.FlightPlanPath,
+		MonitoringRadiusNM:   monitoringRadiusNM,
+		ActiveAircraft:       make(map[string]*atc.Aircraft),
+		OccupiedParking:      make(map[string]string),
+		AirportConfig:        make(map[string]ActiveRunwaySet),
+		RunwayLocks:          make(map[string]*RunwayLock), // Key is a unique Runway ID (e.g., "EGLL-09L-27R")
+		RunwayQueues:         make(map[string]map[string]time.Time),
+		CruiseSpatialIndex:   make(map[string][]int),
+		CruiseTemporalIndex:  make(map[int][]int),
+		MaxMonitoredAircraft: maxMonitoredAircraft,
 	}, nil
 }
 
@@ -1266,6 +1276,14 @@ func (e *D9TrafficEngine) updateLinearPosition(ac *atc.Aircraft, ctxAp *atc.Airp
 	}
 }
 
+func (e *D9TrafficEngine) hasAircraftCapacity() bool {
+	maximum := e.MaxMonitoredAircraft
+	if maximum <= 0 {
+		maximum = DEFAULT_MAX_MONITORED_AIRCRAFT
+	}
+	return len(e.ActiveAircraft) < maximum
+}
+
 // getActiveAirport returns the origin (departing) airport when the aircraft is in a departing phase,
 // otherwise the destination airport is returned. The context, arrival or departure, is also returned.
 func (e *D9TrafficEngine) getActiveAirport(ac *atc.Aircraft) (*atc.Airport, int) {
@@ -1849,22 +1867,22 @@ func (e *D9TrafficEngine) updateCruisePosition(ac *atc.Aircraft) {
 
 	calculatedAlt := ac.Flight.Position.Altitude
 	inDescent := false
-	descentProgress := 0.0
+	descendProgress := 0.0
 
 	if distToTarget <= requiredDescentDist && altitudeToLose > 0 {
 		// --- TRACKING PHASE: DESCENT (Post-TOD spatial calculation) ---
 		inDescent = true
-		descentProgress = 1.0
+		descendProgress = 1.0
 		if requiredDescentDist > 0 {
-			descentProgress = 1.0 - (distToTarget / requiredDescentDist)
+			descendProgress = 1.0 - (distToTarget / requiredDescentDist)
 		}
 
 		// Calculate the ideal altitude for this specific point on the descent slope
-		idealAlt := cruiseAlt - (math.Max(0, descentProgress) * altitudeToLose)
+		idealAlt := cruiseAlt - (math.Max(0, descendProgress) * altitudeToLose)
 		intendedAlt := math.Min(idealAlt, cruiseAlt)
 
 		util.LogDebugWithLabel(ac.Registration, "DistToTarget: %0.2f NM | RequiredDescentDist: %0.2f NM | Progress: %0.2f%% | CurrentAlt: %0.2f | IntendedAlt: %0.2f",
-			distToTarget, requiredDescentDist, descentProgress*100, ac.Flight.Position.Altitude, intendedAlt)
+			distToTarget, requiredDescentDist, descendProgress*100, ac.Flight.Position.Altitude, intendedAlt)
 
 		vrateDescent := e.getPhaseVerticalRateFpm(ac.SizeClass, flightphase.Arrival) // use arrival descent
 
@@ -1957,7 +1975,7 @@ func (e *D9TrafficEngine) updateCruisePosition(ac *atc.Aircraft) {
 	// 7. Dynamic Radio Phrase Communications Trigger for TOD crossing points
 	//    This is effectively D9Traffic's CheckForTOD function (which is implemented as a NOOP in order to satisfy the interface contract).
 	//    The actual TOD trigger is handled here in the cruise position update loop.
-	if inDescent && !ac.Flight.ClearedTOD && descentProgress < 0.05 {
+	if inDescent && !ac.Flight.ClearedTOD && descendProgress < 0.05 {
 		ac.Flight.ClearedTOD = true
 		util.LogWithLabel(ac.Registration, "TOD reached at %0.2f NM from target - beginning descent from cruise altitude of %0.2f to target entry altitude of %0.2f over the next %0.2f NM",
 			distToTarget, cruiseAlt, targetAlt, requiredDescentDist)

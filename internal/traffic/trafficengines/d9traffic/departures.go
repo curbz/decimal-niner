@@ -31,6 +31,10 @@ func (e *D9TrafficEngine) checkForDepartureSpawns(icao string, day, h, m int) {
 
 	for _, targetDay := range daysToCheck {
 		for _, f := range timeline.Departures {
+			if !e.hasAircraftCapacity() {
+				return
+			}
+
 			if f.DepartureDayOfWeek != targetDay {
 				continue
 			}
@@ -59,6 +63,10 @@ func (e *D9TrafficEngine) checkForDepartureSpawns(icao string, day, h, m int) {
 }
 
 func (e *D9TrafficEngine) spawnDepartureTraffic(f *flightplan.ScheduledFlight) {
+	// Guard direct calls as well as schedule scans.
+	if !e.hasAircraftCapacity() {
+		return
+	}
 
 	ttd := e.timeDiffToScheduledDeparture(f)
 	initialPhase, remainingDurSecs, fullDurationSecs, delay := e.determineInitialDeparturePhase(ttd, f)

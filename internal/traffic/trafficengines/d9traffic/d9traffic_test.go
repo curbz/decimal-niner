@@ -148,6 +148,28 @@ func TestSpawnArrivalTraffic_RespectsMonitoringRadius(t *testing.T) {
 			if len(e.ActiveAircraft) != tc.spawned {
 				t.Fatalf("active aircraft: got %d want %d", len(e.ActiveAircraft), tc.spawned)
 			}
+
+			if tc.spawned == 1 {
+				e.MaxMonitoredAircraft = 1
+				var existingKey string
+				var next flightplan.ScheduledFlight
+				for key, ac := range e.ActiveAircraft {
+					existingKey = key
+					next = *ac.Flight.Schedule
+				}
+				next.AircraftRegistration = "NEXTARR"
+
+				e.spawnArrivalTraffic(&next)
+				if len(e.ActiveAircraft) != 1 {
+					t.Fatal("arrival spawned at capacity")
+				}
+
+				delete(e.ActiveAircraft, existingKey)
+				e.spawnArrivalTraffic(&next)
+				if _, ok := e.ActiveAircraft["NEXTARR_263"]; !ok {
+					t.Fatal("expected replacement arrival after capacity was freed")
+				}
+			}
 		})
 	}
 }
@@ -872,5 +894,48 @@ func TestCollisionManeuverInitiationAndCompletion(t *testing.T) {
 	diff := math.Abs(finalHeading - startHeading)
 	if diff > 1.0 && math.Abs(diff-360.0) > 1.0 {
 		t.Logf("note: final heading may differ from start due to phase transitions, got start=%f final=%f diff=%f", startHeading, finalHeading, diff)
+	}
+}
+
+func TestAircraftCapacity(t *testing.T) {
+	tests := []struct {
+		name  string
+		limit int
+		count int
+		want  bool
+	}{
+		{"below", 2, 1, true},
+		{"at limit", 2, 2, false},
+		{"above", 2, 3, false},
+		{"default below", 0, 79, true},
+		{"default at limit", 0, 80, false},
+		{"negative uses default", -1, 80, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestEngine(time.Now())
+			e.MaxMonitoredAircraft = tt.limit
+			e.ActiveAircraft = make(map[string]*atc.Aircraft)
+			for i := 0; i < tt.count; i++ {
+				e.ActiveAircraft[fmt.Sprint(i)] = &atc.Aircraft{}
+			}
+			if got := e.hasAircraftCapacity(); got != tt.want {
+				t.Fatalf("capacity = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	e := newTestEngine(time.Now())
+	e.MaxMonitoredAircraft = 1
+	e.ActiveAircraft = map[string]*atc.Aircraft{"existing": {}}
+	// A nil schedule would panic if either spawner passed its capacity guard.
+	e.spawnArrivalTraffic(nil)
+	e.spawnDepartureTraffic(nil)
+	if len(e.ActiveAircraft) != 1 {
+		t.Fatal("spawn changed active aircraft at capacity")
+	}
+	delete(e.ActiveAircraft, "existing")
+	if !e.hasAircraftCapacity() {
+		t.Fatal("capacity should return after an aircraft is removed")
 	}
 }

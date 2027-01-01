@@ -150,3 +150,58 @@ func TestConfigAPIUpdateMultipleSpeakers(t *testing.T) {
 		t.Fatalf("expected empty speakers sequence:\n%s", saved)
 	}
 }
+
+func TestMaxMonitoredAircraftConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	s := New(path, t.TempDir())
+
+	read := func() float64 {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET: %d %s", rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			Config struct {
+				D9Traffic struct {
+					Maximum float64 `json:"max_monitored_aircraft"`
+				} `json:"d9traffic"`
+			} `json:"config"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		return payload.Config.D9Traffic.Maximum
+	}
+	if got := read(); got != 80 {
+		t.Fatalf("default = %v, want 80", got)
+	}
+
+	for _, tc := range []struct {
+		value  any
+		status int
+	}{
+		{42, http.StatusOK},
+		{0, http.StatusBadRequest},
+		{-1, http.StatusBadRequest},
+		{1.5, http.StatusBadRequest},
+		{"80", http.StatusBadRequest},
+		{nil, http.StatusBadRequest},
+	} {
+		body, err := json.Marshal(map[string]any{
+			"config": map[string]any{"d9traffic": map[string]any{"max_monitored_aircraft": tc.value}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/config", bytes.NewReader(body)))
+		if rec.Code != tc.status {
+			t.Fatalf("PUT %v: got %d, want %d", tc.value, rec.Code, tc.status)
+		}
+	}
+	if got := read(); got != 42 {
+		t.Fatalf("saved maximum = %v, want 42", got)
+	}
+}

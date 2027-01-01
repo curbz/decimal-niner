@@ -132,17 +132,16 @@ func (s *Server) configAPI(w http.ResponseWriter, r *http.Request) {
 func (s *Server) loadNode() (*yaml.Node, error) {
 	data, err := os.ReadFile(s.configPath)
 	if os.IsNotExist(err) {
-		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, nil
-	}
-	if err != nil {
+		data = []byte("{}")
+	} else if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
 	var root yaml.Node
 	if err := yaml.Unmarshal(data, &root); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
-	if len(root.Content) == 0 {
-		return nil, fmt.Errorf("config is empty")
+	if len(root.Content) == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("config must be a mapping")
 	}
 	rootMapping := root.Content[0]
 	var d9Traffic *yaml.Node
@@ -168,6 +167,14 @@ func (s *Server) loadNode() (*yaml.Node, error) {
 		d9Traffic.Content = append(d9Traffic.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "monitoring_radius_nm"},
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "50"})
+	}
+	if mappingIndex(d9Traffic, "max_monitored_aircraft") < 0 {
+		d9Traffic.Content = append(d9Traffic.Content,
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "max_monitored_aircraft"},
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "80"})
+	}
+	if d9Traffic.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("d9traffic must be a mapping")
 	}
 	return rootMapping, nil
 }
@@ -368,6 +375,22 @@ func validateConfig(config map[string]any) error {
 			}
 			if radius <= 0 {
 				return fmt.Errorf("d9traffic.monitoring_radius_nm must be greater than zero")
+			}
+		}
+		if raw, exists := d9traffic["max_monitored_aircraft"]; exists {
+			var maximum float64
+			switch value := raw.(type) {
+			case float64:
+				maximum = value
+			case int:
+				maximum = float64(value)
+			case int64:
+				maximum = float64(value)
+			default:
+				return fmt.Errorf("d9traffic.max_monitored_aircraft must be a positive integer")
+			}
+			if maximum < 1 || maximum > 2147483647 || maximum != float64(int64(maximum)) {
+				return fmt.Errorf("d9traffic.max_monitored_aircraft must be a positive integer")
 			}
 		}
 	}
